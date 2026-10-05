@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -122,15 +123,50 @@ def init_db(db_path: Path | None = None) -> None:
     logger.info("Database initialised at %s", db_path or CONFIG.db_path)
 
 
+# Per-severity weights. Deliberately sub-linear in count: the previous linear
+# scheme reached 100/100 on five criticals, so every non-trivial scan saturated
+# and the advertised before/after-remediation delta read as "no change".
+_SEVERITY_WEIGHT = {
+    Severity.CRITICAL: 20,
+    Severity.HIGH: 10,
+    Severity.MEDIUM: 4,
+    Severity.LOW: 1,
+    Severity.INFO: 0,
+}
+_KEV_BONUS = 15
+# Damp the tail with a log so each additional finding matters less than the
+# first few, while the ordering is preserved.
+_AGGREGATION = 12.0
+
+
 def compute_risk_score(result: ScanResult) -> int:
-    """A 0-100 score. KEV presence and severity dominate, volume only nudges."""
-    weights = {Severity.CRITICAL: 22, Severity.HIGH: 11, Severity.MEDIUM: 4,
-               Severity.LOW: 1, Severity.INFO: 0}
-    score = sum(weights[f.severity] for f in result.findings)
-    # Confirmed exploitation is the strongest single signal available.
-    score += 15 * sum(1 for f in result.findings if f.is_kev)
-    # Cap the contribution of sheer count so a noisy scan can't dominate.
-    return min(100, int(score))
+    """A 0-100 risk score that stays discriminating on a large surface.
+
+    Weighted sum of findings, damped logarithmically. Confirmed exploitation
+    (CISA KEV) gets a flat bonus because being attacked in the wild is a
+    categorically different signal from a theoretical high score.
+
+    The old linear version saturated immediately: 5 critical findings scored
+    100/100, so `reconai diff` compared two saturated numbers and reported no
+    change across a major remediation.
+    """
+    weighted = 0.0
+    for finding in result.findings:
+        weight = _SEVERITY_WEIGHT.get(finding.severity, 0)
+        if weight:
+            # Diminishing returns within a severity band: the 20th critical is
+            # not worth twice the 10th, but it is still worth more than the 1st.
+            same_band = sum(
+                1 for f in result.findings if f.severity == finding.severity
+            )
+            weighted += weight / (1.0 + 0.15 * (same_band - 1))
+        if finding.is_kev:
+            weighted += _KEV_BONUS
+    if weighted <= 0:
+        return 0
+    # Normalise: log1p keeps the curve readable and always inside 0-100.
+    score = 100.0 * (math.log1p(weighted) / math.log1p(100.0 * _AGGREGATION))
+    return max(0, min(100, int(round(score))))
 
 
 def save_scan(result: ScanResult, authorization: str = "", db_path: Path | None = None) -> int:

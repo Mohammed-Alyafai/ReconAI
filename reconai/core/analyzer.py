@@ -45,8 +45,24 @@ RISKY_PORTS: dict[int, tuple[str, str, str]] = {
     6379: ("Redis", "critical", "Redis is unauthenticated by default and exposed publicly — trivial remote code execution."),
     9200: ("Elasticsearch", "critical", "Elasticsearch exposed without authentication leaks indexed data."),
     27017: ("MongoDB", "critical", "MongoDB exposed without authentication has led to mass data leaks."),
+    # Admin/observability panels — Grafana on 3000 is one of the most commonly
+    # internet-exposed CVE targets and was scanned but had no rule at all.
+    3000: ("Grafana or app admin", "high", "An admin or observability panel is exposed publicly. Grafana in particular has a long CVE history. Restrict to internal networks or behind SSO."),
+    5601: ("Kibana", "high", "Kibana grants access to Elasticsearch data. Restrict to internal networks."),
+    15672: ("RabbitMQ management", "high", "RabbitMQ management UI exposed; allows queue manipulation. Restrict internally."),
+    6443: ("Kubernetes API", "critical", "The Kubernetes API server is exposed. Full cluster compromise is possible if unauthenticated. Must never be internet-facing."),
+    10250: ("Kubelet API", "critical", "The Kubelet API is exposed, allowing node-level command execution. Must never be internet-facing."),
+    2379: ("etcd", "critical", "etcd stores all cluster secrets. Exposed etcd means full cluster compromise."),
+    1883: ("MQTT", "medium", "MQTT broker exposed; verify authentication and topic ACLs are enforced."),
+    5000: ("Flask/app server", "medium", "A development or app server port is publicly reachable. Verify it is intended to be exposed."),
+    8081: ("app server", "medium", "A non-standard application port is publicly reachable. Verify it is intended to be exposed."),
+    8000: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
     8080: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
+    8008: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
+    8443: ("HTTPS alternate", "low", "Non-standard HTTPS port; verify it is intended to be public."),
     8888: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
+    9000: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
+    9090: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
 }
 
 # Technologies that are findings in their own right when publicly reachable.
@@ -65,19 +81,94 @@ EXPOSED_RISK: dict[str, tuple[Severity, str, str, str]] = {
                 "An open GraphQL endpoint may allow introspection and schema enumeration."),
 }
 
-# CVSS -> our severity band, with a KEV override.
-def _cve_severity(score: float | None, is_kev: bool) -> Severity:
+# How exposed a CVE actually is, derived from the CVSS v3 vector. Using the
+# base score alone graded a local, privilege-escalation CVE (AV:L/PR:H) as
+# CRITICAL — misleading, because an external attacker cannot reach it directly.
+_EXPOSURE_BY_VECTOR = {
+    # network reachable, low complexity, no privileges, no interaction
+    ("N", "L", "N", "N"): Severity.CRITICAL,
+    # network reachable but needing privileges or user interaction
+    ("N", "L", "H", "N"): Severity.HIGH,
+    ("N", "L", "N", "R"): Severity.HIGH,
+    ("N", "L", "H", "R"): Severity.HIGH,
+    # network reachable but high complexity
+    ("N", "H", "N", "N"): Severity.HIGH,
+    ("N", "H", "H", "N"): Severity.MEDIUM,
+    ("N", "H", "N", "R"): Severity.MEDIUM,
+    ("N", "H", "H", "R"): Severity.MEDIUM,
+    # adjacent-network or local only
+    ("A", "L", "N", "N"): Severity.HIGH,
+    ("A", "L", "H", "N"): Severity.MEDIUM,
+    ("A", "H", "N", "N"): Severity.MEDIUM,
+    ("A", "H", "H", "N"): Severity.LOW,
+    ("A", "L", "N", "R"): Severity.MEDIUM,
+    ("A", "L", "H", "R"): Severity.LOW,
+    # Local: an external attacker cannot reach this at all without a foothold,
+    # so even a 9.8 base score is not a directly exploitable internet finding.
+    ("L", "L", "N", "N"): Severity.LOW,
+    ("L", "L", "H", "N"): Severity.LOW,
+    ("L", "H", "N", "N"): Severity.LOW,
+    ("L", "H", "H", "N"): Severity.INFO,
+    ("L", "L", "N", "R"): Severity.LOW,
+    ("L", "L", "H", "R"): Severity.INFO,
+    # Physical access only.
+    ("P", "L", "N", "N"): Severity.INFO,
+    ("P", "L", "H", "N"): Severity.INFO,
+}
+
+
+def _severity_from_vector(vector: str | None, score: float | None) -> Severity | None:
+    """Severity from the CVSS v3 base vector, or None if it can't be parsed."""
+    if not vector or "/" not in vector:
+        return None
+    parts = {}
+    for component in vector.split("/"):
+        key, _, value = component.partition(":")
+        if value:
+            parts[key.strip().upper()] = value.strip().upper()
+    try:
+        key = (parts["AV"], parts["AC"], parts["PR"], parts["UI"])
+    except KeyError:
+        return None
+    # Scope change raises the effective severity by one band at most.
+    severity = _EXPOSURE_BY_VECTOR.get(key)
+    if severity is None:
+        return None
+    if parts.get("S") == "C" and severity is not Severity.INFO:
+        # A scope change means the flaw crosses a trust boundary, which is a
+        # genuine aggravating factor — but only one band, and never beyond
+        # HIGH. It must not turn a LOCAL, already-privileged issue into a
+        # top-severity internet-facing finding.
+        ladder = [Severity.LOW, Severity.MEDIUM, Severity.HIGH]
+        index = ladder.index(severity) if severity in ladder else -1
+        promoted = ladder[min(index + 1, len(ladder) - 1)]
+        severity = promoted
+    return severity
+
+
+def _cve_severity(score: float | None, is_kev: bool, vector: str | None = None) -> Severity:
+    """Band a CVE, preferring the vector's exposure over the bare base score.
+
+    A KEV listing forces CRITICAL regardless: it is being exploited in the wild,
+    which outranks any reachability consideration.
+    """
     if is_kev:
         return Severity.CRITICAL
     if score is None:
-        return Severity.MEDIUM
+        # Awaiting Analysis at NVD — unknown is not the same as dangerous.
+        return Severity.INFO
+    from_vector = _severity_from_vector(vector, score)
+    if from_vector is not None:
+        return from_vector
     if score >= 9.0:
         return Severity.CRITICAL
     if score >= 7.0:
         return Severity.HIGH
     if score >= 4.0:
         return Severity.MEDIUM
-    return Severity.LOW
+    if score > 0:
+        return Severity.LOW
+    return Severity.INFO
 
 
 def analyse_ports(ports: list[PortFinding]) -> list[Finding]:
@@ -139,6 +230,13 @@ def analyse_tls(records: list[TLSFinding]) -> list[Finding]:
             if "expired" in problem.lower():
                 severity, technique = Severity.MEDIUM, "T1587.003"   # rogue cert for MITM/C2
                 remediation = "Renew and deploy a certificate from a trusted CA. An expired certificate breaks clients and invites downgrade to unauthenticated sessions."
+            elif "not valid yet" in problem.lower():
+                severity, technique = Severity.MEDIUM, "T1587.003"
+                remediation = "Check the server's system clock and reissue the certificate so its validity window includes the present."
+            elif "weak cipher" in problem.lower():
+                severity, technique = Severity.MEDIUM, "T1562.002"   # impair defensive controls
+                remediation = ("Restrict the server to TLS 1.2+ with AEAD ciphers only "
+                               "(ECDHE-RSA/ECDHE-ECDSA with AES-GCM or ChaCha20-Poly1305).")
             elif "self-signed" in problem.lower():
                 severity, technique = Severity.MEDIUM, "T1587.003"
                 remediation = "Replace with a certificate from a publicly trusted CA so clients can verify the server's identity."
@@ -227,17 +325,48 @@ def analyse_email(email) -> list[Finding]:  # noqa: ANN001 - EmailSecurity, avoi
             remediation="Terminate the SPF record with -all (hard fail) once all legitimate senders are enumerated.",
         ))
 
+    # Problems already reported above with fuller context. The previous blanket
+    # startswith(("No DMARC", "DMARC", "No SPF", "SPF", ...)) filter silently
+    # discarded genuine defects — "exceeds the 10-lookup limit",
+    # "include-heavy" and "does not start with 'v=spf1'" were all dropped.
+    # Match only the exact phrasings raised above.
+    already_reported = {
+        "No DMARC record published — domain is spoofable.",
+        "DMARC policy is 'none' — monitoring only, no enforcement.",
+        "No SPF record published.",
+        "SPF record has no '~all' or '-all' policy — spoofing is permitted.",
+    }
     for problem in email.problems:
-        if problem.startswith(("No DMARC", "DMARC", "No SPF", "SPF", "No 'sp'")):
-            continue  # already reported with better context above
+        if problem in already_reported:
+            continue
+        if problem.startswith("DMARC policy '") or problem.startswith("DMARC record missing"):
+            continue
+        # A permerror-class SPF defect breaks the record outright, so it is not
+        # merely "low".
+        if "mechanism" in problem or "v=spf1" in problem:
+            severity = Severity.MEDIUM
+            remediation = (
+                "Correct the SPF record: RFC 7208 permits at most 10 DNS-resolving "
+                "mechanisms and requires the version token to be v=spf1."
+            )
+        elif "pct" in problem:
+            severity = Severity.MEDIUM
+            remediation = "Set DMARC pct=100 so the published policy is actually enforced."
+        elif "rua" in problem:
+            severity = Severity.LOW
+            remediation = "Add a rua tag so aggregate DMARC reports are sent somewhere you read."
+        else:
+            severity = Severity.LOW
+            remediation = "Review the domain's mail configuration and align it with current best practice."
         findings.append(Finding(
-            category="email", title=f"Email configuration issue on {domain}",
-            severity=Severity.LOW,
+            category="email", title=f"Email configuration issue on {domain}: {problem[:70]}",
+            severity=severity,
             description=problem,
             hostname=domain,
-            evidence={"mx": email.mx_records},
-            mitre_technique="T1566.001",
-            remediation="Review the domain's mail configuration and align it with current best practice.",
+            evidence={"mx": email.mx_records, "spf": email.spf_record,
+                      "dmarc": email.dmarc_record},
+            mitre_technique="T1566",
+            remediation=remediation,
         ))
     return findings
 
@@ -245,7 +374,20 @@ def analyse_email(email) -> list[Finding]:  # noqa: ANN001 - EmailSecurity, avoi
 def analyse_cves(cves: list[CVEMatch]) -> list[Finding]:
     findings: list[Finding] = []
     for cve in cves:
-        severity = _cve_severity(cve.cvss_score, cve.is_kev)
+        severity = _cve_severity(cve.cvss_score, cve.is_kev, cve.cvss_vector)
+        exposure = ""
+        if cve.cvss_vector:
+            parts = dict(
+                component.partition(":")[::2] for component in cve.cvss_vector.split("/") if ":" in component
+            )
+            attack_vector = parts.get("AV", "").upper()
+            privileges = parts.get("PR", "").upper()
+            if attack_vector == "L":
+                exposure = " Requires local access."
+            elif attack_vector == "A":
+                exposure = " Requires adjacent-network access."
+            if privileges == "H":
+                exposure += " Requires existing privileges."
         kev_note = (
             " This vulnerability is in CISA's Known Exploited Vulnerabilities catalogue, "
             "meaning it is being actively exploited in the wild."
@@ -254,7 +396,7 @@ def analyse_cves(cves: list[CVEMatch]) -> list[Finding]:
             category="cve",
             title=f"{cve.cve_id} affecting {cve.matched_cpe or 'detected software'}",
             severity=severity,
-            description=(cve.description or "No description available from the NVD.") + kev_note,
+            description=(cve.description or "No description available from the NVD.") + kev_note + exposure,
             cve_id=cve.cve_id,
             cvss_score=cve.cvss_score,
             is_kev=cve.is_kev,

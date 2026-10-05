@@ -146,13 +146,20 @@ async def scan_host(
                 await writer.wait_closed()
             except OSError:
                 pass
-            banner = await grab_banner(host, port, timeout) if grab and port in _BANNER_PORTS else None
-            service, version = guess_service(port, banner)
+            try:
+                banner = await grab_banner(host, port, timeout) if grab and port in _BANNER_PORTS else None
+                service, version = guess_service(port, banner)
+            except Exception:  # noqa: BLE001 - a banner quirk must not lose the open port
+                banner, service, version = None, _SERVICE_NAMES.get(port), None
             results.append(
-                PortFinding(port=port, state="open", service=service, version=version, banner=banner)
+                PortFinding(host=host, port=port, state="open", service=service,
+                            version=version, banner=banner)
             )
 
-    await asyncio.gather(*(probe(p) for p in ports))
+    # return_exceptions: without it one unexpected error inside a probe
+    # propagates through gather and discards EVERY result for that host, turning
+    # a single bad port into a false "no open ports" report.
+    await asyncio.gather(*(probe(p) for p in ports), return_exceptions=True)
     return sorted(results, key=lambda f: f.port)
 
 

@@ -32,9 +32,47 @@ logger = logging.getLogger(__name__)
 # Cap concurrent per-host work so a large surface doesn't exhaust sockets.
 _HOST_CONCURRENCY = 12
 
+# A CPE is only built from a detection we are confident in. Below this, the
+# "version" may be an asset-path coincidence, and every CVE it returns would be
+# a guess presented as fact.
+_CPE_CONFIDENCE_FLOOR = 70
+
 
 class ScanCancelled(RuntimeError):
     """Raised when a caller cancels an in-flight scan."""
+
+
+async def _resolve_hosts(hostnames: list[str], concurrency: int = 40) -> dict[str, list[str]]:
+    """Resolve hostnames to A/AAAA records concurrently.
+
+    Passive and cheap, but bounded: a public CT-discovered surface can contain
+    hundreds of names, and unbounded parallel resolution looks like a scan.
+    """
+    import dns.asyncresolver
+
+    resolver = dns.asyncresolver.Resolver()
+    resolver.timeout = 3
+    resolver.lifetime = 3
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def one(host: str) -> tuple[str, list[str]]:
+        async with semaphore:
+            for record_type in ("A", "AAAA"):
+                try:
+                    answers = await resolver.resolve(host, record_type)
+                    ips = sorted({str(r) for r in answers})
+                    if ips:
+                        return host, ips
+                except Exception:  # noqa: BLE001 - NXDOMAIN, timeout, no resolver
+                    continue
+        return host, []
+
+    pairs = await asyncio.gather(*(one(h) for h in hostnames), return_exceptions=True)
+    resolved: dict[str, list[str]] = {}
+    for pair in pairs:
+        if isinstance(pair, tuple):
+            resolved[pair[0]] = pair[1]
+    return resolved
 
 
 class HostScanResult(BaseModel):
@@ -158,6 +196,25 @@ async def run_scan(
         result.findings = analyzer.build_findings(result)
         return result
 
+    # --- Stage 1b: resolve every host to an IP ----------------------------
+    # Without this, Certificate-Transparency-discovered hosts never got an IP in
+    # the report. Shared IPs are also the evidence for "these two hosts are the
+    # same machine", which later attack-path work depends on.
+    if resolve_dns:
+        progress("discover", "resolving DNS")
+        resolved = await _resolve_hosts([a.hostname for a in result.assets])
+        for asset in result.assets:
+            ips = resolved.get(asset.hostname) or []
+            if ips:
+                asset.ip_addresses = ips
+                asset.is_live = True
+        unresolved = sum(1 for a in result.assets if not a.ip_addresses)
+        if unresolved:
+            result.errors.append(
+                f"{unresolved} of {len(result.assets)} discovered hosts did not resolve; "
+                "they may be decommissioned or internal-only."
+            )
+
     # --- Stage 2: per-host port scan + fingerprint + TLS -------------------
     semaphore = asyncio.Semaphore(_HOST_CONCURRENCY)
     # ensure_future gives us real Tasks we can cancel. Wrapping bare coroutines
@@ -226,8 +283,11 @@ async def run_scan(
     result.tls = all_tls
 
     # --- Stage 3: CVE matching --------------------------------------------
+    # KEV load and every cache read/write are blocking I/O (requests + sqlite3).
+    # Run them in worker threads so the event loop keeps serving progress
+    # updates and cancellation while the stage that is slowest by far runs.
     kev = cve_mod.KEVCache()
-    kev_ok = kev.load()
+    kev_ok = await asyncio.to_thread(kev.load)
     if not kev_ok:
         result.errors.append("CISA KEV catalogue unavailable; CVE severity not boosted for known exploitation.")
 
@@ -235,10 +295,21 @@ async def run_scan(
         progress("cve", "building CPEs")
         cves: list[CVEMatch] = []
         for tech_entry in all_tech:
+            # Respect the confidence rating. A 40-confidence asset-marker guess
+            # must not produce a CPE, because every CVE it returns is a guess.
+            if tech_entry.confidence < _CPE_CONFIDENCE_FLOOR:
+                continue
             cpe = cve_mod.build_cpe(tech_entry.name, tech_entry.version)
             if cpe:
                 tech_entry.cpe = cpe
         versioned = [t for t in all_tech if t.cpe]
+        # Report what was skipped rather than silently under-counting.
+        low_conf = [t for t in all_tech if t.cpe is None and t.version is None]
+        if low_conf:
+            result.errors.append(
+                f"{len(low_conf)} detected product(s) had no verifiable version, so no CVE "
+                "lookup was possible. 'No CVEs' for these means unknown, not clean."
+            )
         progress("cve", f"{len(versioned)} versioned products")
 
         nvd = cve_mod.NVDClient()
@@ -250,11 +321,13 @@ async def run_scan(
         for entry in versioned:
             if cancelled():
                 raise ScanCancelled("cancelled during CVE matching")
-            cached = database.get_cve_cache(entry.cpe)
+            cached = await asyncio.to_thread(database.get_cve_cache, entry.cpe)
             if cached is None and nvd.viable:
-                cached = nvd.lookup_cpe(entry.cpe)
+                # Off the event loop: the NVD throttle sleeps to respect the
+                # rate limit, which would otherwise freeze the whole pipeline.
+                cached = await asyncio.to_thread(nvd.lookup_cpe, entry.cpe)
                 if cached:
-                    database.put_cve_cache(entry.cpe, cached)
+                    await asyncio.to_thread(database.put_cve_cache, entry.cpe, cached)
             for record in cached or []:
                 cve_id = record.get("cve_id")
                 if not cve_id:
@@ -279,6 +352,10 @@ async def run_scan(
             seen.add(cve.cve_id)
             unique_cves.append(cve)
         result.cves = unique_cves
+        # Surface an NVD rate-limit refusal instead of letting it read as "no
+        # CVEs apply" — the client records the reason on `.note`.
+        if nvd.rate_limited and nvd.note:
+            result.errors.append(nvd.note)
 
     # --- Stage 4: email security ------------------------------------------
     if not cancelled():

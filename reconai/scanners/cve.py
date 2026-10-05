@@ -129,6 +129,13 @@ class NVDClient:
         return bool(self.api_key)
 
     def _throttle(self) -> None:
+        """Sleep to respect the rate limit. Blocking.
+
+        Only safe off the event loop — call it from a worker thread via
+        ``asyncio.to_thread``. Calling it directly froze the whole pipeline for
+        the full interval during CVE matching, which is precisely when progress
+        feedback and cancellation matter most.
+        """
         elapsed = time.monotonic() - self._last_call
         if elapsed < self.min_interval:
             time.sleep(self.min_interval - elapsed)

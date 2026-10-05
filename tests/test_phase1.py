@@ -129,19 +129,47 @@ def test_kev_overrides_cvss_severity():
 # --------------------------------------------------------------------------
 # Risk scoring
 # --------------------------------------------------------------------------
-def test_risk_score_is_capped_and_kev_dominates():
+def test_risk_score_does_not_saturate_on_volume():
+    """REGRESSION: the old linear score hit 100/100 on five criticals, so
+    `reconai diff` compared two saturated numbers and reported no change across
+    a major remediation. Volume alone must stay low and the curve must stay
+    discriminating."""
     noisy = ScanResult(domain="x.com")
     noisy.findings = [Finding(category="port", title="t", severity=Severity.LOW,
                               description="") for _ in range(500)]
-    assert database.compute_risk_score(noisy) == 100
+    # 500 low findings is noise, not critical risk.
+    assert database.compute_risk_score(noisy) < 45
 
-    kev_heavy = ScanResult(domain="x.com")
-    kev_heavy.findings = [Finding(category="cve", title="t", severity=Severity.HIGH,
-                                  description="", is_kev=True) for _ in range(3)]
+    # Escalation must move the score monotonically.
+    scores = []
+    for level in (Severity.LOW, Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL):
+        r = ScanResult(domain="x.com")
+        r.findings = [Finding(category="port", title="t", severity=level, description="")]
+        scores.append(database.compute_risk_score(r))
+    assert scores == sorted(scores), scores
+
+    # And it must stay strictly below 100 while there is room to improve.
+    five_criticals = ScanResult(domain="x.com")
+    five_criticals.findings = [
+        Finding(category="port", title=f"t{i}", severity=Severity.CRITICAL, description="")
+        for i in range(5)
+    ]
+    assert database.compute_risk_score(five_criticals) < 100
+
+
+def test_kev_still_outranks_a_higher_cvss_score():
+    """Being exploited in the wild outranks reachability-adjusted scoring."""
     mild = ScanResult(domain="x.com")
-    mild.findings = [Finding(category="port", title="t", severity=Severity.MEDIUM,
-                             description="") for _ in range(3)]
-    assert database.compute_risk_score(kev_heavy) > database.compute_risk_score(mild)
+    mild.findings = [Finding(category="cve", title="t", severity=Severity.HIGH,
+                              description="", is_kev=True) for _ in range(3)]
+    quiet = ScanResult(domain="x.com")
+    quiet.findings = [Finding(category="port", title="t", severity=Severity.MEDIUM,
+                              description="") for _ in range(3)]
+    assert database.compute_risk_score(mild) > database.compute_risk_score(quiet)
+
+
+def test_empty_scan_scores_zero():
+    assert database.compute_risk_score(ScanResult(domain="x.com")) == 0
 
 
 # --------------------------------------------------------------------------
@@ -486,3 +514,134 @@ def test_pydantic_constraints_are_enforced_on_assignment():
     tech = Technology(name="nginx", confidence=90)
     with pytest.raises(ValidationError):
         tech.confidence = 9999
+
+
+# --------------------------------------------------------------------------
+# CVSS vector awareness
+# --------------------------------------------------------------------------
+def test_local_high_score_cve_is_not_graded_critical():
+    """REGRESSION: the base score alone graded AV:L/PR:H 9.8 as CRITICAL, which
+    overstates what an external attacker can reach."""
+    local = analyzer.analyse_cves([CVEMatch(
+        cve_id="CVE-2024-0001", cvss_score=9.8,
+        cvss_vector="CVSS:3.1/AV:L/AC:L/PR:H/UI:R/S:C/C:H/I:H/A:H",
+    )])
+    remote = analyzer.analyse_cves([CVEMatch(
+        cve_id="CVE-2024-0002", cvss_score=7.5,
+        cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+    )])
+    assert local[0].severity in (Severity.MEDIUM, Severity.LOW, Severity.INFO), \
+        "local 9.8 must not be CRITICAL or HIGH"
+    assert remote[0].severity == Severity.CRITICAL, "unauthenticated remote must be CRITICAL"
+    # The finding must explain why reachability matters.
+    assert "local access" in local[0].description.lower()
+
+
+def test_unscored_cve_is_info_not_medium():
+    """A CVE still 'Awaiting Analysis' at NVD is unknown, not dangerous."""
+    findings = analyzer.analyse_cves([CVEMatch(cve_id="CVE-2024-9999", cvss_score=None)])
+    assert findings[0].severity == Severity.INFO
+
+
+def test_kev_overrides_vector_even_when_local():
+    findings = analyzer.analyse_cves([CVEMatch(
+        cve_id="CVE-2024-0003", cvss_score=9.8, is_kev=True,
+        cvss_vector="CVSS:3.1/AV:L/AC:L/PR:H/UI:R/S:C/C:H/I:H/A:H",
+    )])
+    assert findings[0].severity == Severity.CRITICAL
+
+
+# --------------------------------------------------------------------------
+# TLS gaps: cipher strength and not-yet-valid certificates
+# --------------------------------------------------------------------------
+def test_weak_cipher_is_detected():
+    from reconai.scanners.tls import WEAK_CIPHER_MARKERS
+
+    for cipher in ("NULL-SHA", "EXP-RC2-CBC-MD5", "RC4-SHA", "DES-CBC3-SHA"):
+        assert any(m in cipher for m in WEAK_CIPHER_MARKERS), cipher
+    # A modern AEAD suite must not be flagged.
+    modern = "TLS_AES_256_GCM_SHA384"
+    assert not any(m in modern for m in WEAK_CIPHER_MARKERS)
+
+
+def test_weak_cipher_produces_a_finding():
+    findings = analyzer.analyse_tls([TLSFinding(
+        hostname="a.example.com", subject="CN=a", issuer="CN=a",
+        cipher="DES-CBC3-SHA", tls_version="TLSv1.2 / DES-CBC3-SHA",
+        problems=["Weak cipher suite negotiated: DES-CBC3-SHA."],
+    )])
+    assert findings[0].severity == Severity.MEDIUM
+    assert "cipher" in findings[0].remediation.lower()
+
+
+def test_not_yet_valid_certificate_is_flagged():
+    from datetime import datetime, timedelta, timezone
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "future.example.com")])
+    now = datetime.now(timezone.utc)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name).issuer_name(name).public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now + timedelta(days=30))   # not valid yet
+        .not_valid_after(now + timedelta(days=400))
+        .sign(key, hashes.SHA256())
+    )
+    finding = None
+    from reconai.scanners.tls import analyse_certificate
+
+    finding = analyse_certificate("future.example.com", cert, "TLSv1.3 / AES", "AES")
+    assert any("not valid yet" in p for p in finding.problems), finding.problems
+
+
+# --------------------------------------------------------------------------
+# Port coverage: admin panels and orchestration endpoints
+# --------------------------------------------------------------------------
+def test_admin_panel_ports_now_have_rules():
+    """Grafana on 3000 was scanned but had no rule — one of the most commonly
+    internet-exposed CVE targets."""
+    from reconai.core.models import PortFinding as PF
+
+    for port, minimum in ((3000, Severity.MEDIUM), (6443, Severity.HIGH),
+                          (10250, Severity.HIGH), (5601, Severity.MEDIUM),
+                          (9090, Severity.LOW)):
+        findings = analyzer.analyse_ports([PF(host="h.example.com", port=port)])
+        assert findings, f"port {port} has no rule"
+        assert findings[0].severity.rank >= minimum.rank, port
+
+
+# --------------------------------------------------------------------------
+# Email problems must reach the report
+# --------------------------------------------------------------------------
+def test_spf_permerror_problem_is_not_silently_dropped():
+    """REGRESSION: the analyzer suppressed any problem whose text started with
+    'DMARC'/'SPF', which discarded the 10-mechanism, include-heavy and
+    malformed-version defects."""
+    findings = analyzer.analyse_email(EmailSecurity(
+        domain="example.com",
+        spf_record="v=spf1 " + " ".join(f"include:_spf{i}.com" for i in range(1, 13)),
+        spf_valid=True, spf_all_mechanism=True,
+        dmarc_record="v=DMARC1; p=reject; rua=mailto:a@b.com", dmarc_policy="reject",
+        dmarc_subdomain_policy=None, mx_records=["mx.example.com"],
+        problems=["SPF record uses 12 DNS-resolving mechanisms; the limit is 10 "
+                  "and receivers may return permerror."],
+    ))
+    assert any("mechanism" in f.description for f in findings), \
+        [f.description for f in findings]
+    assert any(f.severity == Severity.MEDIUM for f in findings)
+
+
+def test_dmarc_pct_problem_reaches_the_report():
+    findings = analyzer.analyse_email(EmailSecurity(
+        domain="example.com", spf_record="v=spf1 -all", spf_valid=True, spf_all_mechanism=True,
+        dmarc_record="v=DMARC1; p=reject; pct=0; rua=mailto:a@b.com", dmarc_policy="reject",
+        mx_records=["mx.example.com"],
+        problems=["DMARC 'pct=0' means the policy applies to no messages at all."],
+    ))
+    assert any("pct" in f.description for f in findings)

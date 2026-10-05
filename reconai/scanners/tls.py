@@ -22,6 +22,12 @@ logger = logging.getLogger(__name__)
 WEAK_PROTOCOLS = {"SSLv2", "SSLv3", "TLSv1", "TLSv1.1"}
 _EXPIRY_WARN_DAYS = 30
 
+# Broken or export-grade cipher suites. Detecting these is free — the negotiated
+# cipher is already captured — and their presence is a real MITM exposure.
+WEAK_CIPHER_MARKERS = (
+    "NULL", "EXP", "EXPORT", "RC4", "DES", "3DES", "DES-CBC3", "anon", "MD5",
+)
+
 
 def _name_to_str(name: x509.Name) -> str | None:
     try:
@@ -82,6 +88,15 @@ def analyse_certificate(host: str, cert: x509.Certificate, tls_version: str | No
     elif days_remaining < _EXPIRY_WARN_DAYS:
         problems.append(f"Certificate expires in {days_remaining} days ({not_after.date()}).")
 
+    # A certificate that is not yet valid was previously reported clean: only
+    # not_after was ever compared. A clock-skewed or pre-issued cert is a real
+    # trust failure.
+    if not_before > now:
+        problems.append(
+            f"Certificate is not valid yet — starts {not_before.date()} "
+            f"({(not_before - now).days} days in the future)."
+        )
+
     # Self-signed: issuer == subject, and not a legitimate CA-issued self chain.
     issuer = _name_to_str(cert.issuer)
     subject = _name_to_str(cert.subject)
@@ -107,6 +122,11 @@ def analyse_certificate(host: str, cert: x509.Certificate, tls_version: str | No
     weak = version in WEAK_PROTOCOLS if version else False
     if weak:
         problems.append(f"Weak TLS protocol in use: {version}.")
+
+    # The negotiated cipher was captured but never assessed. NULL, EXPORT, RC4,
+    # DES and 3DES suites are broken and enable interception.
+    if cipher and any(marker in cipher.upper() for marker in WEAK_CIPHER_MARKERS):
+        problems.append(f"Weak cipher suite negotiated: {cipher}.")
 
     return TLSFinding(
         hostname=host,
