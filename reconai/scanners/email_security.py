@@ -24,26 +24,49 @@ _DMARC_TAGS = ("v", "p", "sp", "rua", "ruf", "pct")
 
 
 def _parse_spf(record: str) -> tuple[bool, bool, list[str]]:
-    """Return (present, uses_all, problems) for an SPF record."""
+    """Return (present, uses_all, problems) for an SPF record.
+
+    RFC 7208 caps 10 DNS-resolving *mechanisms* (include/a/mx/ptr/exists/
+    redirect), not tokens — counting tokens flags a valid record of nine ip4:
+    entries and misses a nested-include blowout.
+    """
     problems: list[str] = []
     if not record:
         return False, False, ["No SPF record published."]
-    if record.startswith("v=spf1"):
-        pass
-    else:
+    lowered = record.lower()
+
+    if not lowered.startswith("v=spf1"):
         problems.append("SPF record does not start with 'v=spf1'.")
-    if len(record.split()) > 10:
-        problems.append("SPF record exceeds the 10-lookup limit and may be ignored.")
-    uses_all = "~all" in record or "-all" in record
-    if not uses_all:
-        problems.append("SPF record has no '~all' or '-all' policy — soft-fail permits spoofing.")
-    if record.count("include:") > 3:
-        problems.append("SPF record is include-heavy; multiple DNS lookups slow delivery and risk errors.")
+
+    # redirect= hands policy authority to another record entirely.
+    has_redirect = "redirect=" in lowered
+    if has_redirect:
+        uses_all = True  # policy is governed by the redirect target
+    else:
+        mechanisms = sum(
+            1 for token in record.split()
+            if token.lower().startswith(("include:", "a", "mx", "ptr", "exists:"))
+            and token.lower() != "all"
+        )
+        if mechanisms > 10:
+            problems.append(
+                f"SPF record uses {mechanisms} DNS-resolving mechanisms; the limit is 10 "
+                "and receivers may return permerror."
+            )
+        uses_all = "~all" in lowered or "-all" in lowered
+        if not uses_all:
+            problems.append("SPF record has no '~all' or '-all' policy — spoofing is permitted.")
+
     return True, uses_all, problems
 
 
 def _parse_dmarc(record: str) -> tuple[dict[str, str], list[str]]:
-    """Parse a DMARC record into tags; returns (tags, problems)."""
+    """Parse a DMARC record into tags; returns (tags, problems).
+
+    Tag names and the `v`/`p` values are case-insensitive per RFC 7489 §6.3, so
+    keys are lowercased on parse. Getting this wrong made a `P=reject` record
+    look tagless and produced zero findings on a strongly-protected domain.
+    """
     problems: list[str] = []
     if not record:
         return {}, ["No DMARC record published — domain is spoofable."]
@@ -54,7 +77,10 @@ def _parse_dmarc(record: str) -> tuple[dict[str, str], list[str]]:
         if not part or "=" not in part:
             continue
         key, _, value = part.partition("=")
-        tags[key.strip()] = value.strip()
+        tags[key.strip().lower()] = value.strip().lower()
+
+    if tags.get("v") not in (None, "dmarc1"):
+        problems.append(f"DMARC record declares an unexpected version '{tags.get('v')}'.")
 
     policy = tags.get("p")
     if not policy:
@@ -64,11 +90,30 @@ def _parse_dmarc(record: str) -> tuple[dict[str, str], list[str]]:
     elif policy not in ("quarantine", "reject"):
         problems.append(f"DMARC policy '{policy}' does not enforce.")
 
-    if "rua" not in tags:
-        problems.append("DMARC record has no 'rua' tag — nobody receives aggregate reports.")
+    # pct=0 means zero messages are actually acted on, whatever p says.
+    pct = tags.get("pct")
+    if pct is not None:
+        try:
+            if not 0 <= int(pct) <= 100:
+                problems.append(f"DMARC 'pct' value '{pct}' is outside the valid range 0-100.")
+            elif int(pct) == 0:
+                problems.append("DMARC 'pct=0' means the policy applies to no messages at all.")
+            elif policy in ("quarantine", "reject") and int(pct) < 100:
+                problems.append(
+                    f"DMARC policy '{policy}' applies to only {pct}% of messages; "
+                    "use pct=100 for full enforcement."
+                )
+        except ValueError:
+            problems.append(f"DMARC 'pct' value '{pct}' is not a number.")
 
-    if tags.get("sp") in ("none", None):
-        problems.append("No 'sp' subdomain policy — subdomains inherit 'p' implicitly.")
+    # rua and sp are both OPTIONAL in RFC 7489. rua is a reporting convenience;
+    # sp inherits p when absent, which is safe when p already enforces.
+    if policy in ("quarantine", "reject") and "rua" not in tags:
+        problems.append(
+            "DMARC enforces but publishes no 'rua' tag — no aggregate reports are collected."
+        )
+    if policy == "none" and tags.get("sp") in (None, "none"):
+        problems.append("No 'sp' subdomain policy and 'p=none' — subdomains are unprotected.")
 
     return tags, problems
 
@@ -108,8 +153,12 @@ async def analyse_email_security(domain: str) -> EmailSecurity:
         _resolve_mx(resolver, domain),
     )
 
-    spf = next((r for r in spf_records if r.lower().startswith("v=spf1")), spf_records[0] if spf_records else None)
-    dmarc = next((r for r in dmarc_records if r.lower().startswith("v=dmarc1")), dmarc_records[0] if dmarc_records else None)
+    # Only a genuine v=spf1 / v=DMARC1 record counts. Falling back to "the first
+    # TXT record" meant an unrelated google-site-verification string at
+    # _dmarc.<domain> satisfied the DMARC check and silently erased the tool's
+    # flagship email finding.
+    spf = next((r for r in spf_records if r.strip().lower().startswith("v=spf1")), None)
+    dmarc = next((r for r in dmarc_records if r.strip().lower().startswith("v=dmarc1")), None)
 
     spf_present, spf_all, spf_problems = _parse_spf(spf or "")
     dmarc_tags, dmarc_problems = _parse_dmarc(dmarc or "")

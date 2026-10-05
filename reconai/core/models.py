@@ -11,11 +11,24 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator
+from pydantic import BaseModel as _BaseModel
+from pydantic import ConfigDict, Field
 
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class BaseModel(_BaseModel):
+    """Shared base for every scan model.
+
+    `validate_assignment=True` makes the `Field(...)` constraints real. The
+    orchestrator mutates models after construction (host, cpe, is_live), and
+    without this, `PortFinding(port=80).port = 99999` was silently accepted —
+    the constraints were documentation rather than enforcement.
+    """
+
+    model_config = ConfigDict(validate_assignment=True, extra="forbid")
 
 
 class Severity(str, Enum):

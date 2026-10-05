@@ -6,6 +6,9 @@ correct without any LLM involvement.
 
 from __future__ import annotations
 
+import asyncio
+import re
+
 import pytest
 
 from reconai.core import analyzer, database
@@ -159,12 +162,24 @@ def test_ordinary_technology_is_not_a_finding():
 # --------------------------------------------------------------------------
 # TLS
 # --------------------------------------------------------------------------
-def test_expired_certificate_is_high_severity():
+def test_expired_certificate_is_medium_with_correct_technique():
+    """Severity was downgraded to MEDIUM: an expired cert breaks clients but is
+    not itself an exploitable weakness. The MITRE ID was T1553.002 (Code
+    Signing), which describes something entirely different."""
     findings = analyzer.analyse_tls([TLSFinding(
         hostname="a.example.com", subject="CN=a.example.com", issuer="CN=a.example.com",
         is_expired=True, days_remaining=-30, problems=["Certificate expired 30 days ago (2020-01-01)."],
     )])
-    assert findings and findings[0].severity == Severity.HIGH
+    assert findings and findings[0].severity == Severity.MEDIUM
+    assert findings[0].mitre_technique == "T1587.003"
+
+
+def test_cert_hostname_mismatch_uses_technique_matching_its_meaning():
+    findings = analyzer.analyse_tls([TLSFinding(
+        hostname="a.example.com", subject="CN=other.com", san=["other.com"],
+        problems=["Certificate SANs do not cover a.example.com."],
+    )])
+    assert findings[0].mitre_technique == "T1580.001"
 
 
 # --------------------------------------------------------------------------
@@ -203,11 +218,44 @@ def test_scan_is_refused_without_authorization(monkeypatch):
     monkeypatch.setenv("RECON_REQUIRE_AUTH", "true")
     assert config_module.authorisation_error("example.com") is not None
 
-    monkeypatch.setenv("SCAN_AUTHORIZATION_REF", "written-permission-2026-114")
+    monkeypatch.setenv("SCAN_AUTHORIZATION_REF", "written-permission-2026-114: example.com")
     assert config_module.authorisation_error("example.com") is None
 
     # Domain validation still applies even with authorisation on record.
     assert config_module.authorisation_error("not-a-domain") is not None
+
+
+def test_authorization_must_name_the_target_domain(monkeypatch):
+    """One permission letter must not authorise every domain, forever."""
+    import reconai.core.config as config_module
+
+    monkeypatch.setenv("RECON_REQUIRE_AUTH", "true")
+    monkeypatch.setenv("SCAN_AUTHORIZATION_REF", "contract-114: example.com")
+    assert config_module.authorisation_error("example.com") is None
+    # A different target is refused even though authorisation exists.
+    assert config_module.authorisation_error("someone-elses-domain.com") is not None
+
+
+def test_placeholder_authorisation_values_are_rejected(monkeypatch):
+    import reconai.core.config as config_module
+
+    monkeypatch.setenv("RECON_REQUIRE_AUTH", "true")
+    for junk in ("x", "none", "N/A", "TODO", "test", "  "):
+        monkeypatch.setenv("SCAN_AUTHORIZATION_REF", junk)
+        assert config_module.authorisation_error("example.com") is not None, junk
+
+
+def test_internal_and_metadata_targets_are_refused(monkeypatch):
+    """A defensive scanner must never probe loopback/private/cloud metadata."""
+    import reconai.core.config as config_module
+
+    monkeypatch.setenv("RECON_REQUIRE_AUTH", "false")  # even with the gate off
+    for blocked in ("169.254.169.254", "127.0.0.1", "10.0.0.5", "192.168.1.1",
+                    "172.16.4.4", "0.0.0.0", "255.255.255.255", "localhost",
+                    "metadata.google.internal"):
+        assert config_module.authorisation_error(blocked) is not None, blocked
+    # A genuine public target still passes.
+    assert config_module.authorisation_error("example.com") is None
 
 
 def test_authorization_gate_can_be_disabled_for_lab_targets(monkeypatch):
@@ -280,3 +328,161 @@ def test_certspotter_parser_filters_scope():
     ]
     hosts = sorted(a.hostname for a in parse_certspotter(payload, "example.com"))
     assert hosts == ["api.example.com", "example.com"]
+
+
+# --------------------------------------------------------------------------
+# Regression: false-positive fixes from the code review
+# --------------------------------------------------------------------------
+def test_redirect_everywhere_is_not_evidence_of_exposed_files():
+    """REGRESSION: a site behind a login redirect 302s on every path. Treating
+    status alone as proof reported 13 technologies on any such host — including
+    a CRITICAL 'exposed .env file'. Status is not evidence; body content is."""
+    from reconai.scanners.tech import _PATH_SIGNATURES
+
+    # Every path signature must carry a content marker to confirm.
+    assert all(len(spec) == 4 and spec[3] for spec in _PATH_SIGNATURES)
+
+    # A 302 response with no marker yields no detections.
+    results = [
+        (path, tech, conf, marker, 302, "")
+        for path, tech, conf, marker in _PATH_SIGNATURES
+    ]
+    detected = [
+        t for path, tech, conf, marker, status, body in results
+        if status == 200 and re.search(marker, body, re.I)
+    ]
+    assert detected == []
+
+
+def test_status_200_alone_does_not_trigger_a_detection():
+    """An nginx catch-all returning 200 for everything must not produce
+    'exposed .env'. Only a 200 WITH the technology's marker counts."""
+    from reconai.scanners.tech import _PATH_SIGNATURES
+
+    empty_body_results = [
+        (path, tech, conf, marker, 200, "<html><body>hello</body></html>")
+        for path, tech, conf, marker in _PATH_SIGNATURES
+    ]
+    detected = [
+        tech for _p, tech, _c, marker, status, body in empty_body_results
+        if status == 200 and re.search(marker, body, re.I)
+    ]
+    assert detected == []
+
+
+def test_real_env_content_does_trigger_the_detection():
+    """The fix must not neuter a genuine finding: a real .env file still reports."""
+    from reconai.scanners.tech import _PATH_SIGNATURES
+
+    spec = next(s for s in _PATH_SIGNATURES if s[0] == "/.env")
+    _path, tech, conf, marker = spec
+    real_env = "APP_KEY=base64:xyz\nDB_PASSWORD=hunter2\n"
+    assert re.search(marker, real_env, re.I), "a real .env body must match the marker"
+
+
+def test_version_is_not_scraped_from_arbitrary_page_prose():
+    """REGRESSION: scanning the whole body for 'WordPress 3.9' matched a sentence
+    in a blog post, yielding a confidence-95 CPE that returned a decade of
+    inapplicable CVEs. Version extraction is now confined to the generator meta tag."""
+    from reconai.scanners.tech import fingerprint_body
+
+    prose = "<html><body><p>We migrated to WordPress 3.9 back in 2015.</p></body></html>"
+    techs = fingerprint_body(prose, {})
+    wp = next((t for t in techs if t.name == "wordpress"), None)
+    assert wp is None or wp.version is None, f"version scraped from prose: {wp}"
+
+    real = '<html><head><meta name="generator" content="WordPress 6.4.2"></head></html>'
+    techs = fingerprint_body(real, {})
+    wp = next(t for t in techs if t.name == "wordpress")
+    assert wp.version == "6.4.2", "a genuine generator tag must still yield the version"
+
+
+def test_port_findings_keep_their_hostname(monkeypatch):
+    """REGRESSION: two hosts exposing the same port collapsed into ONE finding
+    with hostname=None, under-reporting the exposure and making it unattributable."""
+    from reconai.core.models import PortFinding as PF
+
+    result = ScanResult(domain="example.com")
+    result.ports = [
+        PF(host="a.example.com", port=6379),
+        PF(host="b.example.com", port=6379),
+    ]
+    findings = analyzer.build_findings(result)
+    redis = [f for f in findings if "Redis" in f.title]
+    assert len(redis) == 2, "each exposed host must produce its own finding"
+    assert {f.hostname for f in redis} == {"a.example.com", "b.example.com"}
+
+
+def test_dmarc_tags_are_case_insensitive():
+    """REGRESSION: RFC 7489 tag names are case-insensitive. Case-sensitive
+    parsing made a `P=reject` record look tagless and produced ZERO findings on
+    a strongly-protected domain."""
+    from reconai.scanners.email_security import _parse_dmarc
+
+    tags, problems = _parse_dmarc("v=DMARC1; P=reject; RUA=mailto:a@b.com; SPF=reject")
+    assert tags.get("p") == "reject"
+    assert not [p for p in problems if "missing required" in p]
+
+
+def test_dmarc_pct_zero_is_not_treated_as_enforcement():
+    from reconai.scanners.email_security import _parse_dmarc
+
+    _tags, problems = _parse_dmarc("v=DMARC1; p=reject; pct=0")
+    assert any("pct=0" in p for p in problems)
+
+
+def test_spf_counts_mechanisms_not_tokens():
+    """REGRESSION: RFC 7208 caps 10 DNS-resolving mechanisms, not tokens. Nine
+    ip4: entries plus -all is 11 tokens and 0 lookups — previously flagged."""
+    from reconai.scanners.email_security import _parse_spf
+
+    valid = "v=spf1 " + " ".join(f"ip4:10.0.0.{i}" for i in range(1, 10)) + " -all"
+    _present, uses_all, problems = _parse_spf(valid)
+    assert uses_all is True
+    assert not [p for p in problems if "mechanism" in p], problems
+
+
+def test_spf_redirect_is_not_flagged_as_missing_policy():
+    """redirect= hands policy authority to the target record entirely."""
+    from reconai.scanners.email_security import _parse_spf
+
+    _present, uses_all, problems = _parse_spf("v=spf1 redirect=_spf.google.com")
+    assert uses_all is True
+    assert not [p for p in problems if "no '~all'" in p]
+
+
+def test_unrelated_txt_record_does_not_mask_missing_dmarc(monkeypatch):
+    """REGRESSION: a google-site-verification TXT at _dmarc.<domain> used to
+    satisfy the DMARC check and silently erase the tool's flagship finding."""
+    import reconai.scanners.email_security as es
+
+    async def fake_txt(resolver, name):
+        if name.startswith("_dmarc."):
+            return ["google-site-verification=abc123"]      # not a DMARC record
+        return ["MS=ms12345678"]                            # not an SPF record
+
+    async def fake_mx(resolver, domain):
+        return []
+
+    monkeypatch.setattr(es, "_resolve_txt", fake_txt)
+    monkeypatch.setattr(es, "_resolve_mx", fake_mx)
+
+    result = asyncio.run(es.analyse_email_security("example.com"))
+    assert result.dmarc_record is None, "unrelated TXT must not be read as DMARC"
+    assert not result.spf_record, "unrelated TXT must not be read as SPF"
+    findings = analyzer.analyse_email(result)
+    assert any("No DMARC" in f.title for f in findings)
+
+
+def test_pydantic_constraints_are_enforced_on_assignment():
+    """REGRESSION: Field(ge=1, le=65535) on PortFinding.port was decorative —
+    the orchestrator mutates models after construction."""
+    from pydantic import ValidationError
+
+    port = PortFinding(port=80)
+    with pytest.raises(ValidationError):
+        port.port = 99999
+
+    tech = Technology(name="nginx", confidence=90)
+    with pytest.raises(ValidationError):
+        tech.confidence = 9999

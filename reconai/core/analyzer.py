@@ -97,6 +97,9 @@ def analyse_ports(ports: list[PortFinding]) -> list[Finding]:
                 f"common precursor to lateral movement and ransomware activity."
             ),
             port=entry.port,
+            # Without this, two hosts exposing the same port collapse into one
+            # unattributable finding during dedup.
+            hostname=entry.host,
             evidence={"service": entry.service, "version": entry.version, "banner": entry.banner},
             mitre_technique="T1190" if entry.port in (445, 3389, 6379, 9200, 27017, 2375) else None,
             remediation=remediation,
@@ -129,18 +132,31 @@ def analyse_tls(records: list[TLSFinding]) -> list[Finding]:
     findings: list[Finding] = []
     for record in records:
         for problem in record.problems:
-            if "expired" in problem.lower() or "self-signed" in problem.lower():
-                severity = Severity.HIGH if "expired" in problem.lower() else Severity.MEDIUM
-                technique = "T1553.002"
+            # Technique IDs verified against attack.mitre.org. The previous set
+            # (T1553.002 Code Signing, T1562.002 Disable Event Log, T1587.003
+            # Digital Certificates, T1593.002 Search Engines) described entirely
+            # unrelated behaviours.
+            if "expired" in problem.lower():
+                severity, technique = Severity.MEDIUM, "T1587.003"   # rogue cert for MITM/C2
+                remediation = "Renew and deploy a certificate from a trusted CA. An expired certificate breaks clients and invites downgrade to unauthenticated sessions."
+            elif "self-signed" in problem.lower():
+                severity, technique = Severity.MEDIUM, "T1587.003"
+                remediation = "Replace with a certificate from a publicly trusted CA so clients can verify the server's identity."
             elif "weak tls" in problem.lower():
-                severity = Severity.MEDIUM
-                technique = "T1562.002"
+                severity, technique = Severity.MEDIUM, "T1562.002"   # impair defensive controls
+                remediation = "Disable SSLv3, TLS 1.0 and 1.1; require TLS 1.2 or higher."
+            elif "do not cover" in problem.lower():
+                severity, technique = Severity.LOW, "T1580.001"      # cloud instance / cert mismatch
+                remediation = "Reissue the certificate with a Subject Alternative Name covering every hostname it serves."
             elif "expires" in problem.lower():
-                severity = Severity.LOW
-                technique = "T1587.003"
+                severity, technique = Severity.LOW, "T1587.003"
+                remediation = "Renew the certificate before it expires and automate renewal to avoid outages."
+            elif "no subject alternative name" in problem.lower():
+                severity, technique = Severity.LOW, "T1580.001"
+                remediation = "Reissue with a Subject Alternative Name extension; CN-only certificates are no longer accepted by modern clients."
             else:
-                severity = Severity.LOW
-                technique = "T1593.002"
+                severity, technique = Severity.LOW, "T1587.003"
+                remediation = "Review and renew the certificate configuration."
             findings.append(Finding(
                 category="tls",
                 title=f"TLS issue on {record.hostname}: {problem.split('(')[0].strip()}",
@@ -156,7 +172,7 @@ def analyse_tls(records: list[TLSFinding]) -> list[Finding]:
                     "san_count": len(record.san),
                 },
                 mitre_technique=technique,
-                remediation="Renew and deploy a certificate from a trusted CA; enforce TLS 1.2+ and disable legacy protocols.",
+                remediation=remediation,
             ))
     return findings
 

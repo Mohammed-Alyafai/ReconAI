@@ -131,7 +131,19 @@ async def analyse_tls(host: str, port: int = 443, timeout: float = 6.0) -> TLSFi
     # We are auditing, not verifying trust — an invalid cert is a finding, not an error.
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    ctx.set_ciphers("DEFAULT@SECLEVEL=1")  # allow legacy protocols so we can DETECT them
+    # SECLEVEL alone does NOT lower the protocol floor: minimum_version stays
+    # TLSv1_2, so a TLS 1.0-only host fails the handshake and the whole host is
+    # silently dropped from the report. Both must be lowered to detect legacy TLS.
+    try:
+        ctx.minimum_version = ssl.TLSVersion.MINIMUM_SUPPORTED
+    except (ValueError, AttributeError):
+        pass
+    for ciphers in ("@SECLEVEL=0", "DEFAULT:@SECLEVEL=1", "DEFAULT"):
+        try:
+            ctx.set_ciphers(ciphers)
+            break
+        except ssl.SSLError:
+            continue
     try:
         raw = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ctx, server_hostname=host), timeout=timeout)
     except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError) as exc:

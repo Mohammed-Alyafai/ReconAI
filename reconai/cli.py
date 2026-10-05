@@ -82,9 +82,10 @@ async def _cmd_scan(args: argparse.Namespace) -> int:
     print(f"  risk score  {_c(str(risk), '1;33')}/100")
 
     summary = result.risk_summary
-    print("  severity    " + "  ".join(
-        f"{name}={count}" for name, count in summary.items() if count
-    ) or "  severity    none")
+    populated = [f"{name}={count}" for name, count in summary.items() if count]
+    # Parenthesised: `+` binds tighter than `or`, so without this the "none"
+    # branch is unreachable dead code.
+    print("  severity    " + ("  ".join(populated) if populated else "none"))
 
     if result.errors:
         print()

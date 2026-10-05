@@ -65,21 +65,23 @@ _COOKIE_SIGNATURES = (
     ("__Host-", "modern-web-framework", 50),
 )
 
-# Paths that return 200/30x on specific stacks. Probed with HEAD/GET.
-_PATH_SIGNATURES: tuple[tuple[str, str, int], ...] = (
-    ("/wp-login.php", "wordpress", 95),
-    ("/wp-content/", "wordpress", 90),
-    ("/wp-includes/", "wordpress", 90),
-    ("/user/login", "drupal", 80),
-    ("/administrator/", "joomla", 85),
-    ("/actuator/health", "spring-boot", 90),
-    ("/actuator/env", "spring-boot", 95),
-    ("/.env", "exposed-dotenv", 95),
-    ("/phpmyadmin/", "phpmyadmin", 85),
-    ("/server-status", "apache-status", 80),
-    ("/.git/config", "exposed-git", 95),
-    ("/api/", "api-endpoint", 40),
-    ("/graphql", "graphql", 70),
+# Paths that reveal a technology. Each carries (path, tech, confidence, marker).
+# `marker` MUST be a string that appears in the response body. Status alone is
+# not evidence: a site that 302s everything (any SSO portal) or 200s everything
+# (`try_files $uri /index.html`) would otherwise be reported as running all 13.
+_PATH_SIGNATURES: tuple[tuple[str, str, int, str], ...] = (
+    ("/wp-login.php", "wordpress", 95, r"user_login|wp-login|wordpress"),
+    ("/wp-content/", "wordpress", 90, r"wp-content|wp-includes"),
+    ("/wp-includes/", "wordpress", 90, r"wp-includes|wp-content"),
+    ("/user/login", "drupal", 80, r"drupal|user_login|form_build_id"),
+    ("/administrator/", "joomla", 85, r"joomla|com_content|option=com_login"),
+    ("/actuator/health", "spring-boot", 90, r'"status"\s*:\s*"(UP|DOWN)"|spring'),
+    ("/actuator/env", "spring-boot", 95, r'"propertySources"|activeProfiles|spring'),
+    ("/.env", "exposed-dotenv", 95, r"APP_KEY=|DB_PASSWORD=|AWS_SECRET|AZURE_|_SECRET_KEY="),
+    ("/phpmyadmin/", "phpmyadmin", 85, r"phpmyadmin|pma_|mysqli"),
+    ("/server-status", "apache-status", 80, r"Apache Server Status|server-status"),
+    ("/.git/config", "exposed-git", 95, r"\[core\]|repositoryformatversion|filemode"),
+    ("/graphql", "graphql", 70, r"__schema|\"data\"\s*:"),
 )
 
 
@@ -125,7 +127,13 @@ def fingerprint_headers(headers: Any, cookies: dict[str, str] | None = None) -> 
 
 
 def fingerprint_body(body: str, headers: Any = None) -> list[Technology]:
-    """Derive technologies from <meta generator>, script tags and framework markers."""
+    """Derive technologies from the <meta name="generator"> tag and asset paths.
+
+    Version extraction is deliberately restricted to a real generator meta tag.
+    Scanning the whole body for "WordPress 3.9" would happily match a sentence in
+    a blog post and produce a confident, wrong CPE — which then returns a decade
+    of CVEs that do not apply to the site actually running.
+    """
     out: list[Technology] = []
     seen: set[str] = set()
 
@@ -137,48 +145,83 @@ def fingerprint_body(body: str, headers: Any = None) -> list[Technology]:
         out.append(Technology(name=name, version=version, confidence=confidence, evidence=evidence))
 
     lowered_headers = {k.lower(): v for k, v in dict(headers or {}).items()}
-    haystack = f"{lowered_headers.get('server', '')}\n{body}"
+    server = lowered_headers.get("server", "")
 
-    for pattern, name, group, conf in _GENERATOR_META:
-        match = re.search(pattern, body, re.IGNORECASE)
-        if match:
-            add(name, _match_version(pattern, body), conf, f"meta/generator marker: {match.group(0)[:60]}")
-            continue
-        # Framework markers often appear only as asset paths.
-        if re.search(pattern, haystack, re.IGNORECASE):
-            add(name, None, max(40, conf - 25), f"asset marker: {name}")
+    # The only trustworthy place to read a CMS version from.
+    generator = ""
+    meta = re.search(
+        r"<meta[^>]+name=[\"']generator[\"'][^>]+content=[\"']([^\"']+)[\"']",
+        body, re.IGNORECASE,
+    ) or re.search(
+        r"<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+name=[\"']generator[\"']",
+        body, re.IGNORECASE,
+    )
+    if meta:
+        generator = meta.group(1)
+        for pattern, name, _group, conf in _GENERATOR_META:
+            if re.search(pattern, generator, re.IGNORECASE):
+                add(name, _match_version(pattern, generator), conf,
+                    f'<meta name="generator" content="{generator[:60]}">')
+                break
 
-    # Drupal sets a distinctive generator; Joomla exposes API in script paths.
+    # Version-free, path-based detection is still reliable evidence.
     if re.search(r"/sites/default/files/", body):
         add("drupal", None, 75, "asset path /sites/default/files/")
     if re.search(r"/media/system/js/", body):
         add("joomla", None, 75, "asset path /media/system/js/")
+    if re.search(r"/wp-content/|/wp-includes/", body):
+        add("wordpress", None, 85, "asset path /wp-content/ or /wp-includes/")
+    # Framework bundles: presence only, never a version.
+    haystack = f"{server}\n{body}"
+    for pattern, name, _group, conf in _GENERATOR_META:
+        if name in seen or name in ("wordpress", "drupal", "joomla", "typo3"):
+            continue
+        if re.search(pattern, haystack, re.IGNORECASE):
+            add(name, None, max(40, conf - 25), f"asset marker: {name}")
 
     return out
 
 
-async def _probe_path(session: aiohttp.ClientSession, base: str, path: str) -> int | None:
+async def _probe_path(session: aiohttp.ClientSession, base: str, spec: tuple) -> tuple:
+    """Fetch a candidate path; return (path, tech, conf, marker, status, body).
+
+    Redirects are NOT followed: a 302 to a login page is precisely the false
+    positive this guards against, so following it would defeat the check.
+    """
+    path, tech, conf, marker = spec
     try:
         async with session.get(base + path, allow_redirects=False) as resp:
-            return resp.status
+            body = ""
+            if resp.status == 200:
+                body = (await resp.text(errors="replace"))[:20_000]
+            return path, tech, conf, marker, resp.status, body
     except (aiohttp.ClientError, asyncio.TimeoutError):
-        return None
+        return path, tech, conf, marker, None, ""
 
 
 async def fingerprint_paths(
     session: aiohttp.ClientSession, base_url: str
 ) -> list[Technology]:
-    """Probe technology-revealing paths concurrently."""
+    """Probe technology-revealing paths concurrently.
+
+    A detection requires BOTH a 200 response AND the technology's own marker in
+    the body. Status codes alone are never sufficient — see _PATH_SIGNATURES.
+    """
     results = await asyncio.gather(
-        *(_probe_path(session, base_url, path) for path, _, _ in _PATH_SIGNATURES)
+        *(_probe_path(session, base_url, spec) for spec in _PATH_SIGNATURES)
     )
     out: list[Technology] = []
-    for (path, tech, conf), status in zip(_PATH_SIGNATURES, results):
-        # 401/403 still proves the path exists on that stack.
-        if status is not None and (200 <= status < 400 or status in (401, 403)):
-            out.append(
-                Technology(name=tech, confidence=conf, evidence=f"{path} -> HTTP {status}")
-            )
+    for path, tech, conf, marker, status, body in results:
+        # 401/403 prove a path exists but reveal nothing about the stack, and a
+        # 3xx is an auth bounce. Neither is evidence of anything.
+        if status != 200:
+            continue
+        if not re.search(marker, body, re.IGNORECASE):
+            continue
+        out.append(
+            Technology(name=tech, confidence=conf,
+                       evidence=f"{path} -> HTTP 200 + content marker")
+        )
     return out
 
 

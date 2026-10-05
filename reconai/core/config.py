@@ -7,6 +7,7 @@ rest of the codebase is already wired for them when you fill in .env later.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -59,6 +60,10 @@ class Config:
     http_timeout: int = field(default_factory=lambda: _env_int("RECON_HTTP_TIMEOUT", 15))
     connect_timeout: float = field(default_factory=lambda: float(_env("RECON_CONNECT_TIMEOUT", "1.5") or 1.5))
     max_concurrency: int = field(default_factory=lambda: _env_int("RECON_MAX_CONCURRENCY", 50))
+    # Overall budget for the per-host stage. Without it a single hung host (or a
+    # slow crt.sh retry) can blow a demo; the scan returns partial results and
+    # says so rather than hanging.
+    scan_deadline: int = field(default_factory=lambda: _env_int("RECON_SCAN_DEADLINE", 180))
     user_agent: str = field(
         default_factory=lambda: _env("RECON_USER_AGENT", "ReconAI/0.1 (academic research project)")
     )
@@ -102,19 +107,67 @@ class Config:
 CONFIG = Config()
 
 
+# Link-local and cloud metadata ranges are refused unconditionally: these are
+# not internet-facing targets, and 169.254.169.254 in particular is the classic
+# SSRF credential-theft endpoint. A defensive scanner has no business probing
+# it regardless of what authorisation is claimed.
+_BLOCKED_HOST_PREFIXES = ("127.", "10.", "192.168.", "0.", "169.254.", "255.")
+_BLOCKED_HOSTS = {"localhost", "localhost.localdomain", "ip6-localhost", "metadata.google.internal"}
+
+
+def is_publicly_routable(host: str) -> bool:
+    """True when *host* is an ordinary public domain or IP, not internal."""
+    host = (host or "").strip().lower().rstrip(".")
+    if not host or host in _BLOCKED_HOSTS:
+        return False
+    if host.startswith(_BLOCKED_HOST_PREFIXES):
+        return False
+    # 172.16.0.0/12 is private too.
+    if re.match(r"^172\.(1[6-9]|2\d|3[01])\.", host):
+        return False
+    return True
+
+
 def authorisation_error(domain: str) -> str | None:
     """Return a human-readable reason the scan may not proceed, or None if OK.
 
-    Reads the environment at call time rather than the module-level CONFIG, so
-    a .env edit takes effect without a restart and the gate stays testable.
+    Two independent checks, both enforced in code:
+
+    1. Authorisation must exist AND be bound to this target. A blanket reference
+       string used to authorise every domain ever scanned.
+    2. The target must be publicly routable. Private, loopback, link-local and
+       cloud-metadata addresses are refused regardless of authorisation.
+
+    Reads the environment at call time so a .env edit takes effect without a
+    restart and the gate stays testable.
     """
-    require_auth = _env_bool("RECON_REQUIRE_AUTH", True)
-    if require_auth and not _env("SCAN_AUTHORIZATION_REF"):
-        return (
-            "Refusing to scan: no authorisation on record. Set SCAN_AUTHORIZATION_REF "
-            "in .env to your written permission reference, or set RECON_REQUIRE_AUTH=false "
-            "for an explicitly lab-only target you own."
-        )
-    if not domain or "." not in domain.strip().strip("."):
+    domain = (domain or "").strip().lower().rstrip(".")
+    if not domain or "." not in domain.strip("."):
         return f"'{domain}' is not a valid domain name."
+    if not is_publicly_routable(domain):
+        return (
+            f"Refusing to scan '{domain}': it is not a publicly routable target. "
+            "Loopback, private, link-local and cloud-metadata addresses are excluded."
+        )
+
+    if not _env_bool("RECON_REQUIRE_AUTH", True):
+        return None
+
+    reference = _env("SCAN_AUTHORIZATION_REF")
+    # Reject placeholder values that would otherwise pass a non-empty check.
+    if not reference or reference.strip().lower() in {"x", "none", "n/a", "na", "todo", "tbd", "test"}:
+        return (
+            "Refusing to scan: no usable authorisation on record. Set "
+            "SCAN_AUTHORIZATION_REF in .env to your written permission reference, "
+            "including the domain it covers (e.g. 'contract-2026-114: example.com')."
+        )
+
+    # The reference must name this domain, so one permission letter cannot be
+    # reused to scan an arbitrary third party.
+    if domain not in reference.lower():
+        return (
+            f"'{domain}' is not covered by SCAN_AUTHORIZATION_REF. The reference "
+            f"('{reference}') must name the target domain, so a single authorisation "
+            "cannot be reused against other hosts."
+        )
     return None

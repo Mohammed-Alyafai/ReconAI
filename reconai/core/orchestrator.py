@@ -15,7 +15,15 @@ from typing import Callable
 
 from reconai.core import analyzer, database
 from reconai.core.config import CONFIG, authorisation_error
-from reconai.core.models import CVEMatch, ScanResult, Technology
+from reconai.core.models import (
+    BaseModel,
+    CVEMatch,
+    Field,
+    PortFinding,
+    ScanResult,
+    Technology,
+    TLSFinding,
+)
 from reconai.scanners import cve as cve_mod
 from reconai.scanners import email_security, ports as ports_mod, subdomains, tech, tls
 
@@ -29,34 +37,61 @@ class ScanCancelled(RuntimeError):
     """Raised when a caller cancels an in-flight scan."""
 
 
-async def _run_host_pipeline(hostname: str, semaphore: asyncio.Semaphore) -> dict:
-    """Full per-host sequence: ports -> HTTP fingerprint -> TLS."""
+class HostScanResult(BaseModel):
+    """Per-host scan outcome.
+
+    A schema rather than a bare dict: a typo like host_result["port"] used to
+    surface only at runtime, and callers had to .get() defensively on keys that
+    are always present.
+    """
+
+    hostname: str
+    ports: list[PortFinding] = Field(default_factory=list)
+    technologies: list[Technology] = Field(default_factory=list)
+    tls: TLSFinding | None = None
+    http_status: int | None = None
+    title: str | None = None
+    server: str | None = None
+    errors: list[str] = Field(default_factory=list)
+
+
+async def _run_host_pipeline(
+    hostname: str, semaphore: asyncio.Semaphore
+) -> HostScanResult:
+    """Full per-host sequence: ports -> HTTP fingerprint -> TLS.
+
+    Every stage records its own failure into `result.errors` rather than
+    aborting, and the caller surfaces those errors — previously they were
+    collected and silently dropped, producing a clean-looking asset that was
+    actually a total scan failure.
+    """
     async with semaphore:
-        result: dict = {"hostname": hostname, "ports": [], "technologies": [], "tls": None,
-                        "http_status": None, "title": None, "server": None}
+        result = HostScanResult(hostname=hostname)
         try:
-            result["ports"] = await ports_mod.scan_host(hostname)
+            result.ports = await ports_mod.scan_host(hostname)
         except Exception as exc:  # noqa: BLE001
-            result["error"] = f"port scan failed: {exc}"
+            result.errors.append(f"port scan failed: {exc}")
 
         try:
-            port_numbers = [p.port for p in result["ports"]]
-            technologies, status, title, server = await tech.fingerprint_host(hostname, port_numbers)
-            result["technologies"] = technologies
-            result["http_status"] = status
-            result["title"] = title
-            result["server"] = server
+            port_numbers = [p.port for p in result.ports]
+            technologies, status, title, server = await tech.fingerprint_host(
+                hostname, port_numbers
+            )
+            result.technologies = technologies
+            result.http_status = status
+            result.title = title
+            result.server = server
         except Exception as exc:  # noqa: BLE001
-            result.setdefault("tech_error", str(exc))
+            result.errors.append(f"fingerprinting failed: {exc}")
 
         # Only probe TLS where something actually speaks TLS.
-        open_ports = [p.port for p in result["ports"]]
+        open_ports = [p.port for p in result.ports]
         tls_port = next((p for p in (443, 8443, 4443) if p in open_ports), None)
         if tls_port is not None:
             try:
-                result["tls"] = await tls.analyse_tls(hostname, tls_port)
+                result.tls = await tls.analyse_tls(hostname, tls_port)
             except Exception as exc:  # noqa: BLE001
-                result.setdefault("tls_error", str(exc))
+                result.errors.append(f"TLS analysis failed: {exc}")
         return result
 
 
@@ -125,41 +160,66 @@ async def run_scan(
 
     # --- Stage 2: per-host port scan + fingerprint + TLS -------------------
     semaphore = asyncio.Semaphore(_HOST_CONCURRENCY)
-    tasks = [_run_host_pipeline(a.hostname, semaphore) for a in result.assets]
+    # ensure_future gives us real Tasks we can cancel. Wrapping bare coroutines
+    # in as_completed made them untouchable, so raising out of the loop left every
+    # remaining host pipeline running to completion — "Cancel" in a UI still
+    # burned full port-scan time on every host.
+    tasks = [
+        asyncio.ensure_future(_run_host_pipeline(a.hostname, semaphore))
+        for a in result.assets
+    ]
+    assets_by_host = {a.hostname: a for a in result.assets}
     all_ports, all_tech, all_tls = [], [], []
     completed = 0
+    deadline = start + CONFIG.scan_deadline
 
-    for coro in asyncio.as_completed(tasks):
-        try:
-            host_result = await coro
-        except Exception as exc:  # noqa: BLE001
-            result.errors.append(f"host pipeline error: {exc}")
-            continue
-        completed += 1
-        if cancelled():
-            raise ScanCancelled(f"cancelled after {completed}/{len(tasks)} hosts")
+    try:
+        for future in asyncio.as_completed(tasks):
+            # Check BEFORE awaiting: a hung host would otherwise make the
+            # cancellation check unreachable.
+            if cancelled():
+                raise ScanCancelled(f"cancelled after {completed}/{len(tasks)} hosts")
+            if time.monotonic() > deadline:
+                result.errors.append(
+                    f"Scan deadline of {CONFIG.scan_deadline}s exceeded after "
+                    f"{completed}/{len(tasks)} hosts; results are partial."
+                )
+                break
 
-        hostname = host_result["hostname"]
-        for entry in host_result["ports"]:
-            entry.host = hostname  # attach for evidence
-        all_ports.extend(host_result["ports"])
+            host_result = await future
+            completed += 1
 
-        for t in host_result["technologies"]:
-            t.hostname = hostname
-        all_tech.extend(host_result["technologies"])
+            # Surface every per-host failure. Dropping these produced a
+            # clean-looking asset that was actually a total scan failure.
+            for message in host_result.errors:
+                result.errors.append(f"{host_result.hostname}: {message}")
 
-        if host_result.get("tls") is not None:
-            all_tls.append(host_result["tls"])
+            hostname = host_result.hostname
+            for entry in host_result.ports:
+                entry.host = hostname
+            all_ports.extend(host_result.ports)
 
-        # Reflect live status back onto the asset record.
-        asset = next((a for a in result.assets if a.hostname == hostname), None)
-        if asset is not None:
-            asset.is_live = bool(host_result["ports"])
-            asset.http_status = host_result.get("http_status")
-            asset.title = host_result.get("title")
-            asset.server = host_result.get("server")
+            for t in host_result.technologies:
+                t.hostname = hostname
+            all_tech.extend(host_result.technologies)
 
-        progress("scan", f"{completed}/{len(tasks)} {hostname}")
+            if host_result.tls is not None:
+                all_tls.append(host_result.tls)
+
+            asset = assets_by_host.get(hostname)
+            if asset is not None:
+                asset.is_live = bool(host_result.ports)
+                asset.http_status = host_result.http_status
+                asset.title = host_result.title
+                asset.server = host_result.server
+
+            progress("scan", f"{completed}/{len(tasks)} {hostname}")
+    finally:
+        # Always tear down outstanding work, including on cancellation or error.
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     result.ports = all_ports
     result.technologies = all_tech
