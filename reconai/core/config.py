@@ -82,7 +82,19 @@ class Config:
     nvd_base_url: str = "https://services.nvd.nist.gov/rest/json/cves/2.0"
     kev_url: str = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 
-    # --- AI layer (Phase 3 — wire up later) ----------------------------
+    # --- AI layer -------------------------------------------------------
+    # Switching between a local model and a hosted API is ONE value:
+    # AI_PROVIDER = ollama | deepseek. Everything else is resolved per
+    # provider, so you never edit four variables to test the demo path.
+    #
+    #   AI_PROVIDER=ollama    -> uses AI_MODEL with OLLAMA_HOST, no key needed
+    #   AI_PROVIDER=deepseek  -> uses DEEPSEEK_API_KEY + DEEPSEEK_BASE_URL
+    #
+    # AI_MODEL is provider-aware: a bare name resolves to that provider's
+    # default, while "provider/model" pins it explicitly (e.g. "ollama/qwen3:8b").
+    ai_provider: str = field(default_factory=lambda: _env("AI_PROVIDER", "ollama"))
+    ai_model: str = field(default_factory=lambda: _env("AI_MODEL", ""))
+
     ollama_host: str = field(default_factory=lambda: _env("OLLAMA_HOST", "http://localhost:11434"))
     ollama_model: str = field(default_factory=lambda: _env("OLLAMA_MODEL", "qwen3:8b"))
     deepseek_api_key: str = field(default_factory=lambda: _env("DEEPSEEK_API_KEY"))
@@ -90,6 +102,12 @@ class Config:
         default_factory=lambda: _env("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
     )
     deepseek_model: str = field(default_factory=lambda: _env("DEEPSEEK_MODEL", "deepseek-chat"))
+    # Ollama's structured-output mode enforces a JSON schema on generation,
+    # which is far more reliable than prompting a model to return JSON.
+    ollama_json_mode: bool = field(default_factory=lambda: _env_bool("OLLAMA_JSON_MODE", True))
+    # Hard cap on generation so a slow model cannot stall the whole analysis.
+    ai_timeout: int = field(default_factory=lambda: _env_int("AI_TIMEOUT", 120))
+    ai_max_tokens: int = field(default_factory=lambda: _env_int("AI_MAX_TOKENS", 2000))
 
     # --- safety --------------------------------------------------------
     # Active scanning of infrastructure you don't own is unlawful in most

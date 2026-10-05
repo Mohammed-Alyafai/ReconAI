@@ -28,6 +28,11 @@ _SEVERITY_COLOUR = {
     "low": "36", "info": "90",
 }
 
+# Stored severities are strings; rebuilding a Finding needs the enum.
+from reconai.core.models import Severity as _Severity
+
+_SEVERITY_ORDER = {s.value: s for s in _Severity}
+
 
 def _print_finding(f: dict, index: int | None = None) -> None:
     colour = _SEVERITY_COLOUR.get(f["severity"], "0")
@@ -163,6 +168,106 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_ai_status(args: argparse.Namespace) -> int:
+    """Report which LLM provider is configured and whether it is usable."""
+    from reconai.ai.llm import provider_status
+
+    status = provider_status()
+    if not status.get("provider"):
+        print(_c("No AI provider configured.", "1;31"))
+        print(f"  {status.get('reason', '')}")
+        print("\n  Set AI_PROVIDER=ollama or AI_PROVIDER=deepseek in .env")
+        return 1
+    colour = "1;32" if status["usable"] else "1;33"
+    print(f"{_c('AI provider', '1')}  {status['provider']}")
+    print(f"  model        {status.get('model')}")
+    print(f"  status       {_c('usable', colour) if status['usable'] else _c('unavailable', '1;33')}")
+    if not status["usable"]:
+        print(f"  reason       {status.get('reason')}")
+        print("\n  ReconAI still works: analysis falls back to the deterministic path.")
+    return 0 if status["usable"] else 1
+
+
+def _cmd_ai_analyse(args: argparse.Namespace) -> int:
+    """Run Layer B over a stored scan, showing the provenance trail."""
+    import json as _json
+
+    from reconai.ai.analysis import generate_analysis
+    from reconai.core.analyzer import build_findings
+    from reconai.core.models import (
+        Asset, EmailSecurity, Finding, PortFinding, ScanResult, TLSFinding,
+    )
+
+    database.init_db()
+    record = database.get_scan(args.scan_id)
+    if record is None:
+        print(f"Scan {args.scan_id} not found.", file=sys.stderr)
+        return 1
+
+    # Rebuild the ScanResult from the stored rows.
+    result = ScanResult(domain=record["domain"], started_at=record["started_at"])
+    for row in record["assets"]:
+        result.assets.append(Asset(
+            hostname=row["hostname"], source=row.get("source") or "unknown",
+            is_live=bool(row.get("is_live")), http_status=row.get("http_status"),
+            title=row.get("title"), server=row.get("server"),
+        ))
+    for row in record["findings"]:
+        result.findings.append(Finding(
+            category=row["category"], title=row["title"],
+            severity=_SEVERITY_ORDER.get(row["severity"], row["severity"]),
+            description=row.get("description") or "", hostname=row.get("hostname"),
+            port=row.get("port"), cve_id=row.get("cve_id"),
+            cvss_score=row.get("cvss_score"), is_kev=bool(row.get("is_kev")),
+            mitre_technique=row.get("mitre_technique"),
+            remediation=row.get("remediation"),
+        ))
+
+    print(f"{_c('AI analysis', '1')} for scan #{args.scan_id} ({record['domain']})")
+    outcome = generate_analysis(result)
+    analysis = outcome.analysis
+
+    if args.json:
+        print(_json.dumps(outcome.as_dict(), indent=2, default=str))
+        return 0
+
+    print(f"  source       {outcome.source}"
+          + (f"  ({outcome.provider}/{outcome.model})" if outcome.provider else ""))
+    if outcome.attempts:
+        verdict = "accepted" if outcome.source == "llm" else "fell back"
+        print(f"  attempts     {len(outcome.attempts)} ({verdict})")
+        for attempt in outcome.attempts:
+            mark = _c("ok", "1;32") if attempt.get("accepted") else _c("rejected", "1;31")
+            print(f"    attempt {attempt['attempt']}: {mark} — {attempt.get('reason', '')}")
+
+    print()
+    print(_c("Executive summary", "1"))
+    print(f"  {analysis.executive_summary}")
+    print(f"  overall risk: {_c(analysis.overall_risk.upper(), '1;31')}")
+
+    if analysis.path_narratives:
+        print()
+        print(_c("Attack paths", "1"))
+        for narrative in analysis.path_narratives:
+            print(f"  [{narrative.likelihood:6s}] {narrative.headline}")
+            print(f"      {narrative.attacker_narrative[:240]}")
+
+    if analysis.remediation_plan:
+        print()
+        print(_c("Remediation plan", "1"))
+        for item in sorted(analysis.remediation_plan, key=lambda i: i.priority):
+            breaks = f"  [{item.breaks_path}]" if item.breaks_path else ""
+            print(f"  P{item.priority}  {item.finding_title[:74]}{breaks}")
+            print(f"      {item.action[:150]}")
+
+    if analysis.attack_chain_summary:
+        print()
+        print(_c("Chain summary", "1"))
+        print(f"  {analysis.attack_chain_summary}")
+    print()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="reconai", description="ReconAI attack-surface scanner")
     parser.add_argument("--verbose", action="store_true", help="debug logging")
@@ -189,6 +294,18 @@ def main(argv: list[str] | None = None) -> int:
     diff.add_argument("old_id", type=int)
     diff.add_argument("new_id", type=int)
     diff.set_defaults(func=_cmd_diff)
+
+
+    ai = sub.add_parser("ai", help="AI layer status and analysis")
+    ai_sub = ai.add_subparsers(dest="ai_command", required=True)
+
+    ai_status = ai_sub.add_parser("status", help="show the configured LLM provider")
+    ai_status.set_defaults(func=_cmd_ai_status)
+
+    ai_analyse = ai_sub.add_parser("analyse", help="run AI analysis on a stored scan")
+    ai_analyse.add_argument("scan_id", type=int)
+    ai_analyse.add_argument("--json", action="store_true")
+    ai_analyse.set_defaults(func=_cmd_ai_analyse)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
