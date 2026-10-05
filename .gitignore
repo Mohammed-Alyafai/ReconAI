@@ -1,0 +1,24 @@
+# Secrets — never commit
+.env
+
+# Virtual environment
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Scan artefacts (regenerable; don't bloat the repo)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/kev_cache.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,161 @@
+"""TLS/SSL certificate analysis via the `cryptography` library.
+
+Checks expiry, self-signing, SAN coverage, weak protocol versions, and — the
+part most scanners skip — hostname coverage. A certificate that does not cover
+the hostname it serves is a real, demonstrable misconfiguration.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import logging
+import ssl
+
+from cryptography import x509
+from cryptography.hazmat.backends import default_backend
+
+from reconai.core.models import TLSFinding
+
+logger = logging.getLogger(__name__)
+
+WEAK_PROTOCOLS = {"SSLv2", "SSLv3", "TLSv1", "TLSv1.1"}
+_EXPIRY_WARN_DAYS = 30
+
+
+def _name_to_str(name: x509.Name) -> str | None:
+    try:
+        return name.rfc4514_string()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _san_covers_host(san: list[str], host: str, subject: str | None) -> bool:
+    """Does any SAN (or the CN) actually cover *host*?
+
+    Wildcards must be handled: a SAN of ``*.example.com`` validly covers
+    ``www.example.com`` but not ``a.b.example.com`` (one label only) — treating
+    it as a miss produces a false "certificate does not cover this host"
+    finding on a correctly configured site.
+    """
+    host = host.lower().rstrip(".")
+    names = [s.lower().rstrip(".") for s in san]
+    # CN fallback, tolerant of the "CN=..." form rfc4514_string emits.
+    cn = ""
+    if subject:
+        for part in subject.split(","):
+            key, _, value = part.strip().partition("=")
+            if key.strip().upper() == "CN":
+                cn = value.strip().lower().rstrip(".")
+                break
+    if cn:
+        names.append(cn)
+
+    for name in names:
+        if name == host:
+            return True
+        if name.startswith("*."):
+            suffix = name[1:]  # ".example.com"
+            # A wildcard matches exactly one label to the left of the suffix.
+            if host.endswith(suffix) and host[: -len(suffix)].count(".") == 0:
+                return True
+    return False
+
+
+def analyse_certificate(host: str, cert: x509.Certificate, tls_version: str | None,
+                        cipher: str | None) -> TLSFinding:
+    """Turn a parsed certificate into a TLSFinding with problems flagged."""
+    problems: list[str] = []
+    now = dt.datetime.now(dt.timezone.utc)
+
+    try:
+        not_after = cert.not_valid_after_utc
+        not_before = cert.not_valid_before_utc
+    except AttributeError:  # cryptography < 42 uses naive datetimes
+        not_after = cert.not_valid_after.replace(tzinfo=dt.timezone.utc)
+        not_before = cert.not_valid_before.replace(tzinfo=dt.timezone.utc)
+
+    days_remaining = (not_after - now).days
+    expired = now > not_after
+    if expired:
+        problems.append(f"Certificate expired {abs(days_remaining)} days ago ({not_after.date()}).")
+    elif days_remaining < _EXPIRY_WARN_DAYS:
+        problems.append(f"Certificate expires in {days_remaining} days ({not_after.date()}).")
+
+    # Self-signed: issuer == subject, and not a legitimate CA-issued self chain.
+    issuer = _name_to_str(cert.issuer)
+    subject = _name_to_str(cert.subject)
+    self_signed = issuer == subject
+    if self_signed:
+        problems.append("Self-signed certificate — clients cannot verify trust.")
+
+    # SAN coverage: does the cert actually claim to serve this hostname?
+    san: list[str] = []
+    try:
+        san_extension = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName)
+        san = san_extension.value.get_values_for_type(x509.DNSName)
+    except x509.ExtensionNotFound:
+        pass
+
+    covers_host = _san_covers_host(san, host, subject)
+    if san and not covers_host:
+        problems.append(f"Certificate SANs do not cover {host}.")
+    if not san and not self_signed:
+        problems.append("No Subject Alternative Name extension.")
+
+    version = tls_version.split(" ")[0] if tls_version else None
+    weak = version in WEAK_PROTOCOLS if version else False
+    if weak:
+        problems.append(f"Weak TLS protocol in use: {version}.")
+
+    return TLSFinding(
+        hostname=host,
+        subject=subject,
+        issuer=issuer,
+        not_before=not_before.isoformat(timespec="seconds"),
+        not_after=not_after.isoformat(timespec="seconds"),
+        days_remaining=days_remaining,
+        is_expired=expired,
+        is_self_signed=self_signed,
+        san=san[:50],
+        tls_version=tls_version,
+        cipher=cipher,
+        weak_protocol=weak,
+        problems=problems,
+    )
+
+
+async def analyse_tls(host: str, port: int = 443, timeout: float = 6.0) -> TLSFinding | None:
+    """Connect over TLS, capture the peer certificate and analyse it."""
+    ctx = ssl.create_default_context()
+    # We are auditing, not verifying trust — an invalid cert is a finding, not an error.
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    ctx.set_ciphers("DEFAULT@SECLEVEL=1")  # allow legacy protocols so we can DETECT them
+    try:
+        raw = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ctx, server_hostname=host), timeout=timeout)
+    except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError) as exc:
+        logger.debug("TLS probe failed for %s:%s — %s", host, port, exc)
+        return None
+    reader, writer = raw
+    try:
+        ssl_object = writer.get_extra_info("ssl_object")
+        if ssl_object is None:
+            return None
+        der = ssl_object.getpeercert(binary_form=True)
+        cipher = ssl_object.cipher()
+        cipher_name = cipher[0] if cipher else None
+        if not der:
+            return None
+        cert = x509.load_der_x509_certificate(der, default_backend())
+        version = ssl_object.version()
+        return analyse_certificate(host, cert, f"{version} / {cipher_name}" if cipher_name else version, cipher_name)
+    except (ssl.SSLError, ValueError) as exc:
+        logger.debug("Certificate parse failed for %s — %s", host, exc)
+        return None
+    finally:
+        try:
+            writer.close()
+            await writer.wait_closed()
+        except OSError:
+            pass
