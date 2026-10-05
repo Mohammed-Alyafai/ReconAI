@@ -34,7 +34,8 @@ On Windows PowerShell use `.venv\Scripts\python.exe`.
 ## ⚠️ Authorisation — read before scanning anything
 
 Scanning infrastructure you do not own is a criminal offence in most
-jurisdictions, including Bahrain (Cyber Security Law, Royal Decree 84/2014).
+jurisdictions — for example the Computer Crime Act 1997 in the UK, the
+Computer Fraud and Abuse Act in the US, or equivalent legislation elsewhere.
 
 The scanner **refuses to run** unless either:
 

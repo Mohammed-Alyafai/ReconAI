@@ -1,7 +1,7 @@
 # ReconAI — Research Brief & Demo Build Plan
 
 **Prepared:** 3 October 2026
-**Context:** Final-year cybersecurity project, Bahrain Polytechnic CLP, 12-week internship at the Ministry of Transportation and Telecommunications (Bahrain)
+**Context:** Final-year cybersecurity project (Bahrain Polytechnic CLP). Developed as a general-purpose, domain-agnostic attack surface platform: an operator supplies any domain they are authorised to assess.
 
 ---
 
@@ -47,7 +47,7 @@ A project called **ThreatGraph** (fcistud/ThreatGraph) is architecturally very c
    - **Attack-path inference between specific live hosts**, not asset→CVE→technique lookups.
    - **Attacker-perspective narrative** as a first-class output.
    - **Change tracking** between scans (ThreatGraph has no history module).
-   - **Local LLM** (no data leaves the org) — a genuine privacy/sovereignty angle that matters for a government ministry deployment.
+   - **Local LLM** (no scan data leaves the operator's environment) — a genuine privacy/sovereignty angle that matters for organisations in regulated sectors.
 
 ### 1.4 Academic contribution available to you
 
@@ -91,7 +91,7 @@ This breaks three parts of your design at once on the free tier:
 └─────────────────────────┘        └──────────────────────────┘
 ```
 
-This is better architecture anyway: scanning is long-running and failure-prone, and must never share a process with the web request that a user is waiting on. For the ministry's production deployment, this split maps naturally to an internal scanner host + internal web server.
+This is better architecture anyway: scanning is long-running and failure-prone, and must never share a process with the web request that a user is waiting on. In production this split maps naturally to an internal scanner host + internal web server.
 
 **If budget is zero:** run everything on a single free-tier host (Oracle Cloud Always Free VPS is the standard student choice — 4 ARM cores, 4 GB RAM, permanently free) and skip PythonAnywhere.
 
@@ -197,9 +197,9 @@ Live network scanning in front of examiners will fail at least once. Build for i
 
 ### 3.4 Legal and ethical — handle this early
 
-You will be scanning infrastructure you do not own. In Bahrain this is governed by the **Cyber Security Law (Royal Decree No. 84 of 2014)**. Non-negotiables:
+You will be scanning infrastructure you do not own. This is governed by computer-misuse legislation in most jurisdictions (for example the UK Computer Crime Act 1997, the US Computer Fraud and Abuse Act, or equivalent local law). Non-negotiables:
 
-- **Written authorisation from the Ministry** before scanning any government asset, on letterhead
+- **Written authorisation from the asset owner** before scanning any system you do not own, on letterhead
 - Prefer your **own domain or a lab you control** for the demo; a sanctioned third-party domain is the fallback
 - Rate limits, single-source scanning, no exploitation — discovery only
 - Passive sources (CT logs, Shodan InternetDB) are lower-risk than active scanning; lead with those

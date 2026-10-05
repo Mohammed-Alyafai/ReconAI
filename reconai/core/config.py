@@ -88,8 +88,8 @@ class Config:
 
     # --- safety --------------------------------------------------------
     # Active scanning of infrastructure you don't own is unlawful in most
-    # jurisdictions (Bahrain: Cyber Security Law, Royal Decree 84/2014).
-    # This gate is enforced in code, not just documented.
+    # jurisdictions (e.g. the Computer Crime Act in the UK, or equivalents in
+    # most other countries). This gate is enforced in code, not just documented.
     authorization_ref: str = field(default_factory=lambda: _env("SCAN_AUTHORIZATION_REF", ""))
     require_authorization: bool = field(default_factory=lambda: _env_bool("RECON_REQUIRE_AUTH", True))
 

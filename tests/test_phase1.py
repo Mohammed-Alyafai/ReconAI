@@ -203,7 +203,7 @@ def test_scan_is_refused_without_authorization(monkeypatch):
     monkeypatch.setenv("RECON_REQUIRE_AUTH", "true")
     assert config_module.authorisation_error("example.com") is not None
 
-    monkeypatch.setenv("SCAN_AUTHORIZATION_REF", "MoTT letter 2026/114")
+    monkeypatch.setenv("SCAN_AUTHORIZATION_REF", "written-permission-2026-114")
     assert config_module.authorisation_error("example.com") is None
 
     # Domain validation still applies even with authorisation on record.
