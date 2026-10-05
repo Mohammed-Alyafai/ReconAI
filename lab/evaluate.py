@@ -118,7 +118,23 @@ def print_report(report: EvaluationReport, as_json: bool = False) -> int:
     print(f"  false positives      {len(report.false_positives)}")
     print()
 
-    passing = report.macro_recall >= 0.95 and report.macro_precision >= 0.95
+    print(_c("Attack-path recovery", "1"))
+    print(f"  {'scenario':<18} {'declared':>9} {'depth':>7} {'coverage':>9} {'objective':>10}")
+    for chain in report.chains:
+        coverage = f"{chain.coverage:.0%}"
+        objective = "yes" if chain.objective_recovered else "NO"
+        mark = "" if chain.passed else "   <-- below target"
+        print(f"  {chain.scenario:<18} {chain.expected_hops:>9} {chain.max_depth_found:>7} "
+              f"{coverage:>9} {objective:>10}{mark}")
+        if chain.missing_techniques:
+            print(f"      techniques not modelled: {', '.join(chain.missing_techniques)}")
+    chains_ok = all(c.passed for c in report.chains)
+    print(f"  path-finding        {_verdict(1.0 if chains_ok else 0.0, 1.0)} "
+          f"({'all chains recovered' if chains_ok else 'gaps above'})")
+    print()
+
+    passing = (report.macro_recall >= 0.95 and report.macro_precision >= 0.95
+               and all(c.passed for c in report.chains))
     if passing:
         print(_c("  Evaluation PASSED. The analyzer meets the accuracy target on this lab.", "1;32"))
     else:

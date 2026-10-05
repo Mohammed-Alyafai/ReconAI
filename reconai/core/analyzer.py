@@ -396,6 +396,7 @@ def analyse_cves(cves: list[CVEMatch]) -> list[Finding]:
             category="cve",
             title=f"{cve.cve_id} affecting {cve.matched_cpe or 'detected software'}",
             severity=severity,
+            hostname=cve.hostname,
             description=(cve.description or "No description available from the NVD.") + kev_note + exposure,
             cve_id=cve.cve_id,
             cvss_score=cve.cvss_score,

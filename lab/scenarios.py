@@ -140,16 +140,16 @@ def _retail_scenario() -> Scenario:
     )
 
     result.cves = [
-        CVEMatch(cve_id="CVE-2024-4577", cvss_score=9.8, severity="CRITICAL", is_kev=True,
+        CVEMatch(cve_id="CVE-2024-4577", hostname="legacy.retail-demo.com", cvss_score=9.8, severity="CRITICAL", is_kev=True,
                  cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
                  description="PHP-CGI argument injection allows remote code execution.",
                  matched_cpe="cpe:2.3:a:php:php:7.4.33:*:*:*:*:*:*:*"),
-        CVEMatch(cve_id="CVE-2023-44487", cvss_score=7.5, severity="HIGH", is_kev=True,
+        CVEMatch(cve_id="CVE-2023-44487", hostname="retail-demo.com", cvss_score=7.5, severity="HIGH", is_kev=True,
                  cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
                  description="HTTP/2 Rapid Reset denial of service.",
                  matched_cpe="cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"),
         # Local-only high score: present, but must NOT be graded CRITICAL.
-        CVEMatch(cve_id="CVE-2024-0001-LOCAL", cvss_score=9.8, severity="CRITICAL",
+        CVEMatch(cve_id="CVE-2024-0001-LOCAL", hostname="legacy.retail-demo.com", cvss_score=9.8, severity="CRITICAL",
                  is_kev=False,
                  cvss_vector="CVSS:3.1/AV:L/AC:L/PR:H/UI:R/S:C/C:H/I:H/A:H",
                  description="Local privilege escalation requiring existing access.",
@@ -336,7 +336,7 @@ def _cloud_scenario() -> Scenario:
     )
     # Remote and unauthenticated -> must be graded CRITICAL.
     result.cves = [
-        CVEMatch(cve_id="CVE-2023-6152", cvss_score=9.8, severity="CRITICAL", is_kev=True,
+        CVEMatch(cve_id="CVE-2023-6152", hostname="grafana.cloud-demo.com", cvss_score=9.8, severity="CRITICAL", is_kev=True,
                  cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
                  description="Grafana path traversal leading to RCE as an unauthenticated user.",
                  matched_cpe="cpe:2.3:a:grafana:grafana:9.5.2:*:*:*:*:*:*:*"),
@@ -355,13 +355,15 @@ def _cloud_scenario() -> Scenario:
     ]
 
     chain = [
-        ChainHop("grafana.cloud-demo.com", "T1190",
-                 "Unauthenticated Grafana RCE gives code execution."),
-        ChainHop("k8s.cloud-demo.com", "T1610",
-                 "A stolen service-account token from the Grafana pod reaches the API server."),
-        ChainHop("k8s.cloud-demo.com", "T1552.001",
-                 "Exposed etcd yields every cluster secret."),
-    ]
+            ChainHop("grafana.cloud-demo.com", "T1190",
+                     "Unauthenticated Grafana RCE gives code execution on that pod."),
+            ChainHop("grafana.cloud-demo.com", "T1552.001",
+                     "Code execution inside the pod yields the mounted service-account token."),
+            ChainHop("k8s.cloud-demo.com", "T1610",
+                     "The stolen service-account token reaches the API server on the same cluster."),
+            ChainHop("k8s.cloud-demo.com", "T1552.001",
+                     "Exposed etcd then yields every cluster secret."),
+        ]
 
     return Scenario(
         slug="cloud-native",

@@ -117,6 +117,7 @@ class EmailSecurity(BaseModel):
 
 class CVEMatch(BaseModel):
     cve_id: str
+    hostname: str | None = None  # which host the vulnerable product was found on
     cvss_score: float | None = None
     cvss_vector: str | None = None
     severity: str | None = None

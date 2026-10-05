@@ -334,6 +334,11 @@ async def run_scan(
                     continue
                 cves.append(CVEMatch(
                     cve_id=cve_id,
+                    # Attribute the CVE to the host it was detected on. Without
+                    # this the finding had hostname=None, so the attack graph
+                    # could not attach it to any node and every CVE silently
+                    # failed to become an entry point.
+                    hostname=entry.hostname,
                     cvss_score=record.get("cvss_score"),
                     cvss_vector=record.get("cvss_vector"),
                     severity=record.get("severity"),

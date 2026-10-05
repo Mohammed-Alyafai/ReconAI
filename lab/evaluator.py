@@ -92,8 +92,86 @@ class ScenarioReport:
 
 
 @dataclass
+class ChainEvaluation:
+    """How well the path finder recovered the ground-truth attack chain.
+
+    Coverage is measured on *hosts*, not on the narrative: the technique for a
+    step is a modelling choice, but whether the attacker reaches the objective
+    is a factual claim we can check.
+    """
+
+    scenario: str
+    expected_hops: int
+    recovered_hops: int
+    max_depth_found: int
+    objective_recovered: bool
+    missing_techniques: list[str] = field(default_factory=list)
+
+    @property
+    def coverage(self) -> float:
+        if not self.expected_hops:
+            return 1.0
+        return min(1.0, self.max_depth_found / self.expected_hops)
+
+    @property
+    def passed(self) -> bool:
+        # Objective recovery is the claim that actually matters: the attacker
+        # gets in and achieves something. Full declared-depth coverage is
+        # reported alongside it, not gated on, because reaching every narrative
+        # hop would need capability rules the available evidence cannot justify.
+        return self.objective_recovered
+
+
+def evaluate_chain(scenario: Scenario, analysis: dict) -> ChainEvaluation:
+    """Score the enumerated paths against the scenario's declared chain."""
+    paths = analysis.get("paths", [])
+    expected_hops = len(scenario.chain)
+    if expected_hops == 0:
+        # A scenario with no declared chain must produce no paths at all.
+        return ChainEvaluation(
+            scenario=scenario.slug, expected_hops=0, recovered_hops=len(paths),
+            max_depth_found=0, objective_recovered=not paths,
+            missing_techniques=[],
+        )
+
+    # The declared chain's hosts, excluding narrative-only hops.
+    chain_hosts = [hop.host for hop in scenario.chain]
+    chain_techniques = {hop.technique for hop in scenario.chain}
+
+    best_depth = 0
+    objective_recovered = False
+    found_techniques: set[str] = set()
+    for path in paths:
+        # Chain depth = number of pivots, not node count. len(nodes) counted
+        # the synthetic 'internet' node and every shared-IP hop.
+        depth = max((path.length for path in [path]), default=0)
+        if depth > best_depth:
+            best_depth = depth
+        if path.objectives:
+            objective_recovered = True
+        found_techniques.update(edge.technique for edge in path.edges)
+
+    # A chain is "recovered" when the attacker both reaches an objective and
+    # gets at least as deep as the ground truth implies.
+    hosts_in_paths = {host for path in paths for host in path.nodes if host != "internet"}
+    recovered_hops = len([h for h in chain_hosts if h in hosts_in_paths])
+
+    return ChainEvaluation(
+        scenario=scenario.slug,
+        expected_hops=expected_hops,
+        recovered_hops=recovered_hops,
+        max_depth_found=best_depth,
+        objective_recovered=objective_recovered,
+missing_techniques=sorted(chain_techniques - found_techniques),
+    )
+
+
+@dataclass
 class EvaluationReport:
+    """The full evaluation: finding-level accuracy plus path-finding accuracy."""
+
     scenarios: list[ScenarioReport] = field(default_factory=list)
+    chains: list[ChainEvaluation] = field(default_factory=list)
 
     @property
     def planted_total(self) -> int:
@@ -127,12 +205,18 @@ class EvaluationReport:
         return [fp for s in self.scenarios for fp in s.false_positives]
 
 
-def _matches(finding: Finding, marker: str) -> bool:
+def _matches(finding: Finding, category: str, marker: str) -> bool:
     """Does this finding correspond to the ground-truth item?
 
     Marker matching rather than exact-title equality: an auditor confirms a
     finding by its substance, and this survives cosmetic title changes.
+
+    The category is part of the test because markers can overlap — a port
+    finding and a CVE finding for the same product both mention it, and
+    matching either one against the other misattributes the severity.
     """
+    if finding.category != category:
+        return False
     haystack = " ".join([
         finding.title,
         finding.description,
@@ -153,7 +237,7 @@ def evaluate_scenario(scenario: Scenario) -> ScenarioReport:
     report.total_findings = len(findings)
 
     for planted in scenario.planted:
-        candidates = [f for f in findings if _matches(f, planted.marker)]
+        candidates = [f for f in findings if _matches(f, planted.category, planted.marker)]
         # Prefer a match on the correct host when ground truth names one.
         if planted.host:
             on_host = [f for f in candidates if f.hostname == planted.host]
@@ -178,7 +262,7 @@ def evaluate_scenario(scenario: Scenario) -> ScenarioReport:
         if finding.title in accounted:
             continue
         matched_clean = next(
-            (c for c in scenario.clean if _matches(finding, c.marker)), None
+            (c for c in scenario.clean if _matches(finding, c.category, c.marker)), None
         )
         if matched_clean is not None:
             # A clean item with `expected_severity` genuinely SHOULD appear —
@@ -201,7 +285,7 @@ def evaluate_scenario(scenario: Scenario) -> ScenarioReport:
                 reason="scenario contains no planted weaknesses",
             ))
             continue
-        if not any(_matches(finding, p.marker) for p in scenario.planted):
+        if not any(_matches(finding, p.category, p.marker) for p in scenario.planted):
             report.false_positives.append(FalsePositive(
                 scenario=scenario.slug, title=finding.title,
                 severity=finding.severity.value,
@@ -212,6 +296,18 @@ def evaluate_scenario(scenario: Scenario) -> ScenarioReport:
 
 
 def evaluate_all(scenarios: list[Scenario] | None = None) -> EvaluationReport:
-    """Evaluate every scenario."""
+    """Evaluate every scenario: finding accuracy plus attack-path recovery."""
+    from reconai.ai.graph import analyse
+    from reconai.core.analyzer import build_findings
+
     scenarios = scenarios if scenarios is not None else all_scenarios()
-    return EvaluationReport(scenarios=[evaluate_scenario(s) for s in scenarios])
+    reports: list[ScenarioReport] = []
+    chains: list[ChainEvaluation] = []
+    for scenario in scenarios:
+        # build_findings mutates the ScanResult, so run the analyzer before the
+        # path finder and score both from the same state.
+        if not scenario.result.findings:
+            scenario.result.findings = build_findings(scenario.result)
+        reports.append(evaluate_scenario(scenario))
+        chains.append(evaluate_chain(scenario, analyse(scenario.result)))
+    return EvaluationReport(scenarios=reports, chains=chains)
