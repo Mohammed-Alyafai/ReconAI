@@ -8,12 +8,12 @@
   "dependencies": {
     "3d-force-graph": "1.80.1",
     "force-graph": "1.52.0",
-    "three": "0.180.0"
+    "three": "0.186.1"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
   },
   "overrides": {
-    "three": "0.180.0"
+    "three": "0.186.1"
   }
 }
