@@ -1,0 +1,26 @@
+{
+  "backup": "D:\\ReconAI\\backups\\phase2-before-upgrade-4f6e7c2d23.sqlite3",
+  "drill": "D:\\ReconAI\\.test-tmp\\phase2-upgrade-drill-4f6e7c2d23.sqlite3",
+  "versions": [
+    1,
+    2
+  ],
+  "preserved_rows": {
+    "scans": 12,
+    "assets": 32,
+    "findings": 56,
+    "technologies": 18,
+    "jobs": 3,
+    "scan_observations": 1,
+    "users": 0,
+    "user_sessions": 0,
+    "approved_scopes": 0,
+    "audit_events": 3,
+    "analysis_outcomes": 7,
+    "cve_cache": 3,
+    "login_limits": 0
+  },
+  "integrity_check": "ok",
+  "foreign_key_check": "ok",
+  "source_modified": false
+}

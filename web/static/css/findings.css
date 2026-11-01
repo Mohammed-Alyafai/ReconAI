@@ -1,0 +1,27 @@
+/* Finding triage: compact saved-observation rows and one evidence panel. */
+.finding-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+.finding-toolbar label:first-child { flex:2 1 240px; }
+.finding-toolbar label { flex:1 1 140px; min-width:0; }
+.finding-toolbar input,.finding-toolbar select { width:100%; }
+.finding-results { color:var(--rc-text-secondary); font-size:12px; }
+.findings-list { display:grid; gap:8px; }
+.finding-row { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:8px 24px; padding:16px; border:1px solid var(--rc-divider); border-radius:var(--rc-radius-control); background:var(--rc-surface); cursor:pointer; }
+.finding-row:hover { border-color:var(--rc-control-border); }
+.finding-row.selected { border-color:var(--rc-action); box-shadow:inset 3px 0 var(--rc-action); }
+.finding-title { min-width:0; }
+.finding-title .severity-badge { display:inline-flex; margin-bottom:6px; }
+html[data-ui-theme="reconai"] .finding-title .object-link { display:block; text-align:left; width:100%; background:transparent; border:0; padding:4px 0; color:var(--rc-text); font-weight:600; font-size:14px; }
+.finding-title p { margin:6px 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.finding-row-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; margin:0; }
+.finding-row-facts dt { color:var(--rc-text-secondary); font-size:10px; }
+.finding-row-facts dd { margin:2px 0 0; font-size:12px; overflow-wrap:anywhere; }
+.finding-record-id { grid-column:1/-1; font:10px var(--rc-font-mono,var(--mono)); color:var(--rc-text-secondary); overflow-wrap:anywhere; }
+@media(min-width:1280px) {
+ body[data-section="findings"]:has(#details-panel:not(.hidden)) #inspector { right:440px; width:auto; }
+ body[data-section="findings"] #details-panel { width:440px; }
+ body[data-section="findings"]:has(#details-panel:not(.hidden)) .finding-row { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:767px) {
+ .finding-row { grid-template-columns:minmax(0,1fr); padding:12px; }
+ body[data-section="findings"] #details-panel { width:100%; }
+}

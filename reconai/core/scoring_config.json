@@ -1,0 +1,21 @@
+{
+  "policy_version": "reconai-native-1",
+  "severity": {"critical": 85, "high": 60, "medium": 35, "low": 12, "info": 0},
+  "importance": {"LOW": 0.85, "NORMAL": 1, "HIGH": 1.1, "CRITICAL": 1.2},
+  "asset_importance": {},
+  "factors": {"port": "Network Exposure", "cve": "Vulnerability Management", "technology": "Web / Application Exposure", "web": "Web / Application Exposure", "http": "Web / Application Exposure", "header": "Web / Application Exposure", "tls": "TLS / Certificate Security", "email": "Email Security", "asset": "Asset Hygiene"},
+  "cvss_share": 0.25,
+  "kev_bonus": 15,
+  "confidence_floor": 0.25,
+  "applicability": {"APPLICABLE": 1, "POTENTIALLY_APPLICABLE": 0.5, "UNKNOWN": 0.4, "NOT_APPLICABLE": 0},
+  "match_confidence": {"HIGH": 1, "MEDIUM": 0.9, "LOW": 0.6, "UNKNOWN": 0.5},
+  "freshness": {"FRESH": 1, "STALE": 0.7, "UNKNOWN": 0.8},
+  "exposure": {"open": 1.1, "closed": 0.65, "unknown": 0.85},
+  "exploitability": {"AV": {"N": 1, "A": 0.7, "L": 0.45, "P": 0.2}, "PR": {"N": 1, "L": 0.9, "H": 0.8}, "UI": {"N": 1, "R": 0.85, "P": 0.85, "A": 0.7}, "AC": {"L": 1, "H": 0.8}},
+  "unknown_exploitability": 0.9,
+  "asset_tail": 0.35,
+  "target_tail": 0.2,
+  "tail_decay": 0.5,
+  "ratings": [[90, "Excellent"], [80, "Good"], [70, "Moderate"], [60, "Elevated Risk"], [0, "High Risk"]],
+  "top_limit": 10
+}

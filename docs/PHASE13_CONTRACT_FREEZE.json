@@ -1,0 +1,18 @@
+{
+  "application_version": "1.0.0",
+  "schema": 9,
+  "rule": "Semantic contracts frozen; future changes require explicit approval and versioning. Hashes are not signatures.",
+  "sha256": {
+    "reconai/core/migrations.py": "891fdb6845ec2df3562ea95a6d4aa1fdba7ddf10d3e10d27240d44a4b325c179",
+    "reconai/core/risk_engine.py": "f4149707527a7f0ed8d9457b8283db2d05b90eb0a3604c7c7b75be909ef4d7c1",
+    "reconai/core/scoring_config.py": "f8fddb5166be4c98b78a78546c4e6a9df571dfb48cad2ced845e27358ce4088d",
+    "reconai/core/scoring_config.json": "9d93e5963aa9b15a9b5c65a270be6729f05da425066c0abe0fdc95169c27abbb",
+    "reconai/core/attack_graph.py": "fc5c5be8f5850a9106c17a47e15d374ff744ecbf60d56bbe21cc9bb98f6a278d",
+    "reconai/core/remediation.py": "ff7414d075c4aed47e22c441c90650db16788ec184a560416885e79d89617274",
+    "reconai/ai/investigation.py": "5033955b7777cd51be17e2b4a8d9fe27f3d776d29c45051d0f7135c7f69f81e9",
+    "reconai/core/history.py": "fe219e8029088cd9865313fd4e5f7f4e4e149fbdeb93573a494701e37ecbb15d",
+    "reconai/core/history_store.py": "a6d7051f3b91a13fe2c7ac419ff8ca9ce09a44a0928d3b93fd638f5161f9be8b",
+    "reconai/reports/snapshot.py": "fe38fe4fbb43040fb7c59c4df61495e59297a2aeac7c7df3f8b16b480eb6f34b",
+    "reconai/reports/pdf.py": "347ee951700d8cff6a1327bcdd231f40721fae8c7941f738fd061bdd31c66d33"
+  }
+}

@@ -1,0 +1,5 @@
+# Replace this reserved example name with your controlled deployment hostname.
+# Run Caddy on the same host; block direct external access to port 5000.
+recon.example.test {
+    reverse_proxy 127.0.0.1:5000
+}

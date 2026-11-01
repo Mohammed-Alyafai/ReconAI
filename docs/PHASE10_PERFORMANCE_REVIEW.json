@@ -1,0 +1,63 @@
+{
+  "phase": 10,
+  "reviewed_at": "2026-10-13",
+  "method": "Local synthetic Chromium SwiftShader, 1440x1000; all retained graph objects rendered",
+  "limitations": [
+    "Page RAF frame samples can include renderer idle periods; they are not sustained interactive graph FPS.",
+    "Filter timing includes a fixed 300ms observation interval and browser control actions.",
+    "No hardware GPU, enterprise capacity or live-provider qualification."
+  ],
+  "results": {
+    "small": {
+      "fixture": "synthetic local browser review",
+      "nodes": 15,
+      "edges": 19,
+      "initial_view_ms": 575.46,
+      "filter_action_ms_including_300ms_observation": 446.46,
+      "settled_positions": true,
+      "filter_resubmitted_topology": false,
+      "cooldown_ticks": 150,
+      "cooldown_time": 6000,
+      "selection_ms": 43.5,
+      "selection_rebuilt_scene": false,
+      "selection_resubmitted_topology": false,
+      "frame_mean_ms": 35.812500000037254,
+      "frame_max_ms": 66.70000000000005,
+      "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+    },
+    "medium": {
+      "fixture": "synthetic local browser review",
+      "nodes": 315,
+      "edges": 319,
+      "initial_view_ms": 1190.4,
+      "filter_action_ms_including_300ms_observation": 445.53,
+      "settled_positions": true,
+      "filter_resubmitted_topology": false,
+      "cooldown_ticks": 150,
+      "cooldown_time": 6000,
+      "selection_ms": 154.39999999850988,
+      "selection_rebuilt_scene": false,
+      "selection_resubmitted_topology": false,
+      "frame_mean_ms": 124.33250000007452,
+      "frame_max_ms": 166.79999999999973,
+      "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+    },
+    "large": {
+      "fixture": "synthetic local browser review",
+      "nodes": 1215,
+      "edges": 1219,
+      "initial_view_ms": 3391.15,
+      "filter_action_ms_including_300ms_observation": 480.52,
+      "settled_positions": true,
+      "filter_resubmitted_topology": false,
+      "cooldown_ticks": 150,
+      "cooldown_time": 6000,
+      "selection_ms": 286,
+      "selection_rebuilt_scene": false,
+      "selection_resubmitted_topology": false,
+      "frame_mean_ms": 76.35750000007451,
+      "frame_max_ms": 533.3999999999996,
+      "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+    }
+  }
+}

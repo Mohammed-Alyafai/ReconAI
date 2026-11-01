@@ -1,0 +1,79 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ['3.12']
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Update pip installer
+        run: python -m pip install --upgrade pip==26.2.1
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Check source with Ruff
+        run: python -m ruff check --isolated --select E4,E7,E9,F reconai web
+
+      - name: Audit production dependencies
+        run: python -m pip_audit -r requirements.txt
+
+      - name: Audit installed test toolchain
+        run: python -m pip_audit --local
+
+      - name: Run regression suite
+        run: python -m pytest tests --ignore=tests/browser -q --cov=reconai --cov=web --cov-report=term --cov-fail-under=70
+
+  browser:
+    name: Offline dashboard workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: .cache/ms-playwright
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: python -m pip install -r requirements-dev.txt
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run check
+      - run: npm audit --audit-level=high
+      - name: Check committed bundle matches dependency lock
+        run: git diff --exit-code -- web/static/vendor/graphs.js web/static/vendor/NOTICES.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest tests/browser -q

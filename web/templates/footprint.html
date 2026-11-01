@@ -1,0 +1,32 @@
+{% extends 'governance_base.html' %}
+{% block title %}Digital Footprint{% endblock %}
+{% block content %}
+<div class="footprint-page">
+<div class="page-heading"><div><span class="overline">PERSISTENT ASSET INVENTORY</span><h1>Digital Footprint</h1></div><p>Follow the evidence.<br>Validate each association.</p></div>
+<p>Attribution describes observed associations, not verified ownership. Analyst confirmation never grants scan authorization. Excluded assets remain visible and keep their history.</p>
+<section class="footprint-controls" aria-label="Inventory filters"><label>Search saved inventory<input id="footprint-search" type="search" placeholder="Domain, IP or evidence source"></label><label>Attribution Confidence<select id="footprint-confidence"><option value="">All</option><option>CONFIRMED</option><option>LIKELY</option><option>POSSIBLE</option><option>UNKNOWN</option></select></label><label>Analyst Review State<select id="footprint-review"><option value="">All</option><option>UNREVIEWED</option><option>CONFIRMED</option><option>EXCLUDED</option></select></label><button id="footprint-clear" type="button">Clear filters</button><p id="footprint-matched" role="status"></p></section>
+<form method="get" class="account-form"><label>Root target<select name="target" id="footprint-target">{% for target in targets %}<option value="{{ target.target_id }}" {% if inventory and target.target_id == inventory.target.target_id %}selected{% endif %}>{{ target.root }}</option>{% endfor %}</select></label><button class="primary" type="submit">Open inventory</button></form>
+{% if inventory %}
+<section class="admin-section"><div class="section-title"><h2>{{ inventory.target.root }}</h2><p>{{ inventory.assets | length }} assets · {{ inventory.relationships | length }} relationships</p></div><div class="section-content">
+{% for asset in inventory.assets %}
+<article class="footprint-asset" data-asset="{{ asset.asset_id }}" data-confidence="{{ asset.confidence }}" data-review="{{ asset.review_state }}">
+<h3>{{ asset.value }}</h3><p>{{ asset.asset_type }} · Attribution: <strong>{{ asset.confidence }}</strong> · Analyst: <strong data-review-state>{{ asset.review_state }}</strong></p>
+<p>{{ asset.explanation }}</p><p>First seen {{ asset.first_seen }} (assessment {{ asset.first_assessment }})<br>Last seen {{ asset.last_seen }} (assessment {{ asset.last_assessment }})</p>
+<details><summary>Evidence and observations ({{ asset.evidence | length }})</summary>
+{% for evidence in asset.evidence %}<p><strong>{{ evidence.source }} · {{ evidence.evidence_type }}</strong><br>Assessment {{ evidence.scan_id }} · {{ evidence.observed_at }}</p><pre>{{ evidence.payload | tojson(indent=2) }}</pre>{% endfor %}
+</details>
+{% if g.identity.role in ['admin', 'analyst'] %}
+<form class="footprint-review account-form" data-target="{{ inventory.target.target_id }}" data-asset="{{ asset.asset_id }}">
+<label>Decision<select name="action" aria-label="Decision for {{ asset.value }}"><option value="confirm">Confirm association</option><option value="exclude">Exclude association</option>{% if asset.review_state == 'EXCLUDED' %}<option value="restore">Restore for review</option>{% endif %}</select></label>
+<label>Reason<input name="reason" required maxlength="2000" aria-label="Reason for {{ asset.value }}"></label><button class="primary" type="submit">Save decision</button></form>
+{% endif %}
+<details><summary>Review and discovery history</summary>{% for event in inventory.events if event.asset_id == asset.asset_id %}<p>{{ event.occurred_at }} · {{ event.event_type }}<br>{{ event.reason }}{% if event.actor_id %} · Account {{ event.actor_id }}{% endif %}</p>{% endfor %}</details>
+</article>
+{% endfor %}</div></section>
+<section class="admin-section"><div class="section-title"><h2>Relationships</h2><p>Evidence associations do not establish ownership.</p></div><div class="section-content"><ul>
+{% for relationship in inventory.relationships %}<li>{% for asset in inventory.assets if asset.asset_id == relationship.from_asset_id %}{{ asset.value }}{% endfor %} → {{ relationship.relationship_type }} → {% for asset in inventory.assets if asset.asset_id == relationship.to_asset_id %}{{ asset.value }}{% endfor %}</li>{% endfor %}
+</ul></div></section>
+{% else %}<p>No inventory is available. Complete an authorized assessment to record observations.</p>{% endif %}
+<script type="module" src="{{ url_for('static', filename='js/footprint.js') }}"></script>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+# Secrets — never commit
+.env
+
+# Virtual environment
+.venv/
+venv/
+node_modules/
+backups/
+.cache/
+.tmp/
+test-artifacts/
+output/pdf/phase12/
+output/pdf/phase13/
+dist/
+demo-data/
+*.log
+.env.*
+!.env.example
+.test-tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Scan artefacts (regenerable; don't bloat the repo)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/kev_cache.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local runtime and generated deliverables
+/data/
+/output/
+/.agents/
+/.claude/
+/agent/
+.ruff_cache/
+.pytest-*/
+pytest-tmp/

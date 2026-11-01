@@ -1,0 +1,27 @@
+/* Saved route ranking and validation-first path reading. */
+.path-summary { padding:16px; border:1px solid var(--rc-divider); border-radius:var(--rc-radius-control); background:var(--rc-surface); margin:12px 0; }
+.path-summary.selected { border-color:var(--rc-action); box-shadow:inset 3px 0 var(--rc-action); }
+.path-summary-heading { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.path-rank { font-weight:600; color:var(--rc-text); font-size:12px; }
+.path-model-label { color:var(--rc-text-secondary); font-size:11px; }
+.path-summary [data-action="trace"] { max-width:100%; overflow-wrap:anywhere; text-align:left; }
+.path-entry { font-family:var(--mono); }
+.path-summary .fact-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.path-summary .fact-grid>div { min-width:0; }
+.path-mitre { display:flex; flex-wrap:wrap; gap:6px; font-size:11px; margin:12px 0; color:var(--rc-text-secondary); }
+.path-mitre span { padding:4px 6px; border:1px solid var(--rc-control-border); border-radius:4px; }
+.selected-path-heading { border-bottom:1px solid var(--rc-divider); padding-bottom:12px; margin:16px 0; }
+.selected-path-heading h2 { overflow-wrap:anywhere; }
+.path-step-list { list-style:none; padding:0; margin:16px 0; }
+.path-step-list>li { display:grid; grid-template-columns:26px minmax(0,1fr); gap:10px; padding:0 0 20px; }
+.path-step-number { display:grid; place-items:center; width:26px; height:26px; border:1px solid var(--rc-control-border); border-radius:50%; color:var(--rc-text); font:12px var(--mono); }
+.path-step-list h3 { margin:0 0 8px; font-size:12px; }
+.path-step-endpoints { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.path-step-endpoints button { max-width:100%; overflow-wrap:anywhere; text-align:left; }
+.path-step-list small { color:var(--rc-text-secondary); font-size:11px; }
+.path-prerequisites { padding-left:18px; line-height:1.7; }
+.path-linked-evidence { padding:14px; margin:14px 0; background:var(--rc-surface); border:1px solid var(--rc-divider); border-radius:var(--rc-radius-control); }
+.path-linked-evidence button { display:block; text-align:left; margin:8px 0; max-width:100%; overflow-wrap:anywhere; }
+
+.path-endpoint { display:grid; gap:4px; min-width:0; max-width:100%; }
+.path-endpoint small { overflow-wrap:anywhere; font-family:var(--mono); }

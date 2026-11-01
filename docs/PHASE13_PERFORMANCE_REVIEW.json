@@ -1,0 +1,293 @@
+{
+  "method": "Local offline observations, not load or capacity certification. Prior Phase 10\u201312 datasets retained; current final browser synthetic metrics refreshed.",
+  "prior_graph": {
+    "phase": 10,
+    "reviewed_at": "2026-10-13",
+    "method": "Local synthetic Chromium SwiftShader, 1440x1000; all retained graph objects rendered",
+    "limitations": [
+      "Page RAF frame samples can include renderer idle periods; they are not sustained interactive graph FPS.",
+      "Filter timing includes a fixed 300ms observation interval and browser control actions.",
+      "No hardware GPU, enterprise capacity or live-provider qualification."
+    ],
+    "results": {
+      "small": {
+        "fixture": "synthetic local browser review",
+        "nodes": 15,
+        "edges": 19,
+        "initial_view_ms": 575.46,
+        "filter_action_ms_including_300ms_observation": 446.46,
+        "settled_positions": true,
+        "filter_resubmitted_topology": false,
+        "cooldown_ticks": 150,
+        "cooldown_time": 6000,
+        "selection_ms": 43.5,
+        "selection_rebuilt_scene": false,
+        "selection_resubmitted_topology": false,
+        "frame_mean_ms": 35.812500000037254,
+        "frame_max_ms": 66.70000000000005,
+        "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+      },
+      "medium": {
+        "fixture": "synthetic local browser review",
+        "nodes": 315,
+        "edges": 319,
+        "initial_view_ms": 1190.4,
+        "filter_action_ms_including_300ms_observation": 445.53,
+        "settled_positions": true,
+        "filter_resubmitted_topology": false,
+        "cooldown_ticks": 150,
+        "cooldown_time": 6000,
+        "selection_ms": 154.39999999850988,
+        "selection_rebuilt_scene": false,
+        "selection_resubmitted_topology": false,
+        "frame_mean_ms": 124.33250000007452,
+        "frame_max_ms": 166.79999999999973,
+        "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+      },
+      "large": {
+        "fixture": "synthetic local browser review",
+        "nodes": 1215,
+        "edges": 1219,
+        "initial_view_ms": 3391.15,
+        "filter_action_ms_including_300ms_observation": 480.52,
+        "settled_positions": true,
+        "filter_resubmitted_topology": false,
+        "cooldown_ticks": 150,
+        "cooldown_time": 6000,
+        "selection_ms": 286,
+        "selection_rebuilt_scene": false,
+        "selection_resubmitted_topology": false,
+        "frame_mean_ms": 76.35750000007451,
+        "frame_max_ms": 533.3999999999996,
+        "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+      }
+    }
+  },
+  "current_graph": {
+    "small": {
+      "fixture": "synthetic local browser review",
+      "nodes": 15,
+      "edges": 19,
+      "initial_view_ms": 1879.34,
+      "filter_action_ms_including_300ms_observation": 906.16,
+      "settled_positions": true,
+      "filter_resubmitted_topology": false,
+      "cooldown_ticks": 150,
+      "cooldown_time": 6000,
+      "selection_ms": 116.70000000298023,
+      "selection_rebuilt_scene": false,
+      "selection_resubmitted_topology": false,
+      "frame_mean_ms": 106.515000000149,
+      "frame_max_ms": 133.29999999999973,
+      "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+    },
+    "medium": {
+      "fixture": "synthetic local browser review",
+      "nodes": 315,
+      "edges": 319,
+      "initial_view_ms": 5471.18,
+      "filter_action_ms_including_300ms_observation": 910.86,
+      "settled_positions": true,
+      "filter_resubmitted_topology": false,
+      "cooldown_ticks": 150,
+      "cooldown_time": 6000,
+      "selection_ms": 305.8999999985099,
+      "selection_rebuilt_scene": false,
+      "selection_resubmitted_topology": false,
+      "frame_mean_ms": 33.13000000011175,
+      "frame_max_ms": 233.39999999999964,
+      "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+    },
+    "large": {
+      "fixture": "synthetic local browser review",
+      "nodes": 1215,
+      "edges": 1219,
+      "initial_view_ms": 4588.54,
+      "filter_action_ms_including_300ms_observation": 2151.46,
+      "settled_positions": true,
+      "filter_resubmitted_topology": false,
+      "cooldown_ticks": 150,
+      "cooldown_time": 6000,
+      "selection_ms": 929,
+      "selection_rebuilt_scene": false,
+      "selection_resubmitted_topology": false,
+      "frame_mean_ms": 18.450000000037242,
+      "frame_max_ms": 88.10000000149012,
+      "renderer": "Chromium SwiftShader; not enterprise-scale qualification"
+    }
+  },
+  "prior_history": {
+    "method": "Single local offline synthetic SQLite run, warm process; 25 names plus root per assessment. No capacity certification.",
+    "results": [
+      {
+        "assessments": 5,
+        "observed_assets_per_assessment": 26,
+        "timeline_ms": 52.12,
+        "comparison_ms": 20.54,
+        "timeline_bytes": 15035,
+        "comparison_bytes": 87073
+      },
+      {
+        "assessments": 20,
+        "observed_assets_per_assessment": 26,
+        "timeline_ms": 258.56,
+        "comparison_ms": 23.95,
+        "timeline_bytes": 60359,
+        "comparison_bytes": 87129
+      },
+      {
+        "assessments": 50,
+        "observed_assets_per_assessment": 26,
+        "timeline_ms": 1002.6,
+        "comparison_ms": 39.88,
+        "timeline_bytes": 151019,
+        "comparison_bytes": 87129
+      }
+    ]
+  },
+  "prior_reports": {
+    "model": "reports-v1",
+    "method": "Single local offline synthetic report generation. No enterprise capacity claim.",
+    "samples": [
+      {
+        "name": "Executive_Complete",
+        "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Executive_Complete.pdf",
+        "generation_ms": 41.44,
+        "bytes": 51257,
+        "pages": 6,
+        "sample_pages": {
+          "cover": 1,
+          "posture": 2,
+          "paths": 4,
+          "fixes": 5
+        }
+      },
+      {
+        "name": "Executive_Partial",
+        "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Executive_Partial.pdf",
+        "generation_ms": 23.81,
+        "bytes": 51336,
+        "pages": 6,
+        "sample_pages": {
+          "cover": 1,
+          "posture": 2,
+          "paths": 4,
+          "fixes": 5
+        }
+      },
+      {
+        "name": "Technical_Complete",
+        "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Technical_Complete.pdf",
+        "generation_ms": 37.23,
+        "bytes": 58945,
+        "pages": 12,
+        "sample_pages": {
+          "cover": 1,
+          "posture": 2,
+          "paths": 7,
+          "fixes": 8,
+          "evidence": 11
+        }
+      },
+      {
+        "name": "Technical_Partial",
+        "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Technical_Partial.pdf",
+        "generation_ms": 37.77,
+        "bytes": 58999,
+        "pages": 12,
+        "sample_pages": {
+          "cover": 1,
+          "posture": 2,
+          "paths": 7,
+          "fixes": 8,
+          "evidence": 11
+        }
+      },
+      {
+        "name": "Technical_History",
+        "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Technical_History.pdf",
+        "generation_ms": 55.9,
+        "bytes": 64149,
+        "pages": 14,
+        "sample_pages": {
+          "cover": 1,
+          "posture": 2,
+          "paths": 7,
+          "fixes": 8,
+          "history": 9,
+          "evidence": 13
+        }
+      }
+    ],
+    "performance": [
+      {
+        "size": "small",
+        "services_findings_cves_each": 1,
+        "generation_ms": 41.43,
+        "bytes": 58873,
+        "pages": 12
+      },
+      {
+        "size": "medium",
+        "services_findings_cves_each": 15,
+        "generation_ms": 125.94,
+        "bytes": 74770,
+        "pages": 25
+      },
+      {
+        "size": "large",
+        "services_findings_cves_each": 100,
+        "generation_ms": 399.02,
+        "bytes": 113850,
+        "pages": 56
+      }
+    ],
+    "long_table_review": {
+      "file": "D:\\ReconAI\\test-artifacts\\phase12\\long-evidence.pdf",
+      "pages": 35,
+      "bytes": 88275,
+      "generation_ms": 283.1,
+      "sample_page": 5,
+      "note": "80 synthetic technology rows; 60 displayed, long cells explicitly clipped; reviewed repeated-header continuation page."
+    },
+    "visual_review": "Representative covers/posture for all five report types, saved path/remediation/history/evidence pages and long-table continuation inspected as Poppler images. Sparse path continuation fixed by reducing paragraph after-spacing without shrinking type."
+  },
+  "current_smoke": {
+    "pipeline_duration_seconds": 1.52,
+    "pipeline_timings": {
+      "discover": 1.34,
+      "resolve": 0.05,
+      "scan": 0.01,
+      "cve": 0.06,
+      "email": 0.03,
+      "analyse": 0.02
+    },
+    "pipeline_scope": "Real queue/pipeline with substituted offline collectors, not live scanning latency.",
+    "history_pair_ms": 11.92,
+    "ai_fallback_ms": 2.61,
+    "reports": [
+      {
+        "type": "executive",
+        "file": "ReconAI_demo.example.test_Executive_2026-10-02_2_b6e02b0f.pdf",
+        "pages": 8,
+        "bytes": 57689,
+        "generation_ms": 114.54
+      },
+      {
+        "type": "technical",
+        "file": "ReconAI_demo.example.test_Technical_2026-10-02_2_786c9757.pdf",
+        "pages": 21,
+        "bytes": 84620,
+        "generation_ms": 254.73
+      }
+    ],
+    "clean_waitress_startup_ms": 795.66,
+    "source_database_bytes": 200704
+  },
+  "limitations": [
+    "Single local runs; no concurrency/hardware/capacity claim.",
+    "SwiftShader RAF samples include idle time; not sustained graph FPS.",
+    "Graph filter timings include 300ms observation.",
+    "AI uses explicit offline fallback; no model inference timing."
+  ]
+}

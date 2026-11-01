@@ -1,0 +1,84 @@
+/* Dedicated map workspace: shared context above, tools beside the saved model. */
+.map-introduction { display:none; }
+#map-context-header[hidden] { display:none; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] { --map-context-height:156px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #map-context-header { position:absolute; top:0; left:var(--rail-width); right:0; height:var(--map-context-height); z-index:25; background:var(--rc-canvas); border-bottom:1px solid var(--rc-divider); }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .assessment-summary { height:76px; padding:12px 24px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .assessment-navigation { height:80px; display:flex; align-items:center; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #workbench { top:var(--map-context-height); left:var(--rail-width); right:0!important; bottom:0; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #graph-container { background:#0b121c; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .map-grid { opacity:.05; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] :is(#graph-3d,#graph-2d) { right:356px; width:calc(100% - 356px); }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .map-introduction { display:block; position:absolute; top:24px; left:28px; right:380px; z-index:3; pointer-events:none; }
+.map-introduction .eyebrow { color:var(--rc-evidence); font-size:10px; letter-spacing:.12em; }
+.map-introduction h1 { margin:6px 0; font-size:28px; font-weight:500; letter-spacing:-.035em; color:var(--rc-text); }
+.map-introduction p { color:var(--rc-text-secondary); margin:0; font-size:12px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .map-toolbar { top:130px; left:28px; right:380px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .toolbar-actions { width:auto; max-width:100%; background:var(--rc-surface); padding:6px; border-radius:8px; gap:6px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .toolbar-actions :is(button,select) { min-height:36px; font-size:12px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .stage-caption { top:192px; left:28px; right:380px; background:transparent; padding:0; font-size:10px; letter-spacing:0; flex-wrap:wrap; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #inspector { left:auto; right:20px; top:176px; bottom:20px; width:316px; border:1px solid var(--rc-divider); border-radius:12px; background:var(--rc-surface); box-shadow:0 12px 40px #0003; overflow:hidden; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #investigation-guide { display:none; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .dashboard-tabs { padding:6px 12px 0; gap:4px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .dashboard-tabs button { font-size:11px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .workspace-help { margin:12px 12px 0; font-size:11px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #dashboard-content { padding:18px; min-height:0; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .view-heading h1 { font-size:22px; margin:4px 0 14px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .view-heading .eyebrow { font-size:9px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .graph-options { display:grid; grid-template-columns:1fr; gap:12px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .graph-options :is(input,select) { width:100%; min-height:38px; margin-top:4px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .graph-actions { display:grid; grid-template-columns:1fr; gap:6px; margin:16px 0; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .graph-actions button { text-align:left; min-height:36px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .camera-panel { right:380px; bottom:24px; width:190px; padding:12px; background:var(--rc-surface); border:1px solid var(--rc-divider); border-radius:8px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .map-icon-key { left:28px; bottom:24px; width:220px; border:1px solid var(--rc-divider); border-radius:8px; background:var(--rc-surface); }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .map-icon-key[open] { max-height:calc(100% - 250px); overflow:auto; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .map-rail { left:28px; top:250px; transform:none; border-radius:8px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .hud-hint { display:none; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .path-controller { left:28px; right:380px; width:auto; bottom:150px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #details-panel { top:176px; bottom:20px; right:20px; width:380px; border:1px solid var(--rc-control-border); border-radius:12px; }
+@media(max-width:1200px) and (min-width:951px) {
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .map-introduction h1 { font-size:23px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .camera-panel { width:166px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .map-icon-key { width:160px; }
+}
+@media(max-width:950px) {
+  html[data-ui-theme="reconai"] body[data-section="explorer"] #viewport-container { overflow-y:auto; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] #map-context-header { left:0; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .assessment-summary { padding:10px 12px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] #workbench { left:0; top:156px; height:480px; bottom:auto; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] :is(#graph-3d,#graph-2d) { right:0; width:100%; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .map-introduction { left:16px; right:16px; top:18px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .map-introduction h1 { font-size:25px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .map-toolbar { top:112px; left:12px; right:12px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .stage-caption { top:172px; left:16px; right:16px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .camera-panel { right:12px; bottom:12px; width:166px; padding:8px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .map-icon-key { left:12px; bottom:12px; width:170px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .map-rail { left:12px; top:218px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] #inspector { left:12px; right:12px; top:648px; width:auto; height:620px; bottom:auto; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] #dashboard-content { flex:1 1 auto; overflow:auto; min-height:0; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] #details-panel { position:fixed; top:112px; bottom:0; right:0; width:100%; border-radius:0; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .path-controller { left:12px; right:12px; bottom:140px; }
+}
+
+html[data-ui-theme="reconai"] body[data-section="explorer"] .stage-caption { border:0; gap:12px; width:fit-content; backdrop-filter:none; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .stage-caption .hud { font-size:11px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] .hud-item { color:var(--rc-text-secondary); padding:4px 8px; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #graph-container:fullscreen :is(#graph-3d,#graph-2d) { right:0; width:100%; }
+html[data-ui-theme="reconai"] body[data-section="explorer"] #graph-container:fullscreen :is(.map-toolbar,.stage-caption,.map-introduction,.camera-panel,.path-controller) { right:28px; }
+@media(max-width:950px) {
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .assessment-summary { height:88px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .assessment-navigation { height:68px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .camera-panel { display:block; top:auto; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .map-icon-key { display:block; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .stage-caption { gap:4px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .stage-caption .hud { font-size:10px; }
+  html[data-ui-theme="reconai"] body[data-section="explorer"] .hud-item { padding:2px 5px; }
+}
+
+/* Missing saved data and renderer failures belong in the main reading area. */
+html[data-ui-theme="reconai"] body.graph-unavailable[data-section] #inspector { left:var(--rail-width); right:0; top:0; bottom:0; width:auto; border:0; border-radius:0; }
+html[data-ui-theme="reconai"] body.graph-unavailable[data-section] #map-context-header { display:none; }
+html[data-ui-theme="reconai"] body.graph-unavailable[data-section] #workbench { display:none; }
+@media(max-width:950px) {
+ html[data-ui-theme="reconai"] body.graph-unavailable[data-section] #inspector { left:0; top:0; }
+}

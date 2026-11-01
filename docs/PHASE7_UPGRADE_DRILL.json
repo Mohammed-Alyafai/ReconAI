@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "source_modified": false,
+  "backup": "D:\\ReconAI\\backups\\phase7-before-upgrade-37c04655cd52.sqlite3",
+  "upgraded_copy": "D:\\ReconAI\\.test-tmp\\phase7-upgrade-drill-37c04655cd52.sqlite3",
+  "schema_versions": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "preserved_rows": {
+    "scans": 12,
+    "assets": 32,
+    "findings": 56,
+    "technologies": 18,
+    "cve_cache": 3,
+    "jobs": 3,
+    "analysis_outcomes": 7,
+    "scan_observations": 1,
+    "users": 0,
+    "user_sessions": 0,
+    "approved_scopes": 0,
+    "audit_events": 3,
+    "login_limits": 0
+  },
+  "inventory_rows": {
+    "footprint_targets": 4,
+    "footprint_assets": 20,
+    "footprint_memberships": 20,
+    "footprint_observations": 43,
+    "footprint_relationships": 22,
+    "footprint_evidence": 83,
+    "footprint_events": 61,
+    "exposure_services": 2,
+    "vulnerability_intelligence": 0,
+    "intelligence_assessments": 0,
+    "intelligence_cache": 0
+  },
+  "integrity_check": "ok",
+  "foreign_key_check": [],
+  "repeat_initialization": "PASS"
+}

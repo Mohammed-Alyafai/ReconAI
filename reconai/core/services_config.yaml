@@ -1,0 +1,21 @@
+
+# ReconAI Service Configuration
+# Moved from core/analyzer.py to centralize risky service definitions.
+
+RISKY_PORTS:
+  445: ["SMB", "CRITICAL", "Block port 445 at the perimeter. SMB exposure is a primary vector for ransomware and lateral movement (e.g., EternalBlue)."]
+  3389: ["RDP", "HIGH", "Restrict RDP access to a VPN or jump host. Exposed RDP is subject to constant brute-force and credential stuffing attacks."]
+  6379: ["Redis", "CRITICAL", "Bind Redis to localhost or implement strong authentication. Unauthenticated Redis allows remote code execution via Lua scripts or config manipulation."]
+  9200: ["Elasticsearch", "CRITICAL", "Restrict Elasticsearch access to internal networks. Exposed clusters allow unauthorized data exfiltration and remote command execution."]
+  27017: ["MongoDB", "CRITICAL", "Enable authentication and bind to internal IPs. Unauthenticated MongoDB allows full database dumps and modification."]
+  2375: ["Docker API", "CRITICAL", "Secure the Docker socket with TLS or SSH. An exposed Docker API provides root-level access to the host machine."]
+
+UNAUTH_SERVICES:
+  6379: ["Redis", "execute_on_host"]
+  27017: ["MongoDB", "execute_on_host"]
+  2379: ["etcd", "obtain_credentials"]
+  2375: ["Docker API", "execute_on_host"]
+  9200: ["Elasticsearch", "access_data_store"]
+  6443: ["Kubernetes API", "execute_on_host"]
+  10250: ["Kubelet API", "execute_on_host"]
+  3389: ["RDP", "obtain_credentials"]

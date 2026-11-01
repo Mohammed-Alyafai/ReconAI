@@ -1,0 +1,62 @@
+/* Application frame only. Existing view and assessment controls retain their hooks. */
+:root[data-ui-theme="reconai"] { --rail-width:208px; --shell-header-height:76px; }
+html[data-ui-theme="reconai"] #app { grid-template-rows:var(--shell-header-height) minmax(0,1fr); }
+html[data-ui-theme="reconai"] #top-bar { display:grid; grid-template-columns:160px minmax(140px,1fr) minmax(180px,340px) auto auto; align-items:center; gap:20px; padding:0 24px; }
+html[data-ui-theme="reconai"] #top-bar .brand { width:auto; min-width:0; }
+.shell-assessment { display:flex; align-items:center; gap:12px; min-width:0; }
+html[data-ui-theme="reconai"] .assessment-title { min-width:0; }
+html[data-ui-theme="reconai"] .assessment-title strong { max-width:100%; font-size:14px; }
+html[data-ui-theme="reconai"] .assessment-title .eyebrow { font-size:9px; letter-spacing:.09em; }
+html[data-ui-theme="reconai"] #top-bar .global-search { width:100%; min-width:0; min-height:40px; margin:0; }
+html[data-ui-theme="reconai"] #top-bar :is(#btn-start-scan,#btn-open-assessments) { min-height:40px; font-size:12px; margin:0; }
+html[data-ui-theme="reconai"] #top-bar .search-results { top:calc(100% - 8px); right:24px; width:min(540px,calc(100vw - 48px)); }
+html[data-ui-theme="reconai"] .workspace-nav { padding:18px 12px 12px; gap:4px; scrollbar-gutter:stable; }
+.shell-nav-heading { display:flex; align-items:center; justify-content:space-between; min-height:30px; flex-shrink:0; }
+html[data-ui-theme="reconai"] .workspace-nav-title { display:block; padding:0 12px; font-size:10px; }
+html[data-ui-theme="reconai"] .workspace-nav>button { min-height:42px; flex-shrink:0; border-radius:var(--rc-radius-control); }
+html[data-ui-theme="reconai"] .workspace-utilities { margin:16px 0 0; padding:12px 0 0; flex-shrink:0; }
+.shell-account { margin-top:auto; padding:20px 0 8px; display:grid; gap:4px; flex-shrink:0; }
+.shell-account-link { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:36px; padding:8px 12px; color:var(--rc-text-secondary); border-radius:var(--rc-radius-control); text-decoration:none; font-size:12px; }
+.shell-account-link:hover { background:var(--rc-surface-raised); color:var(--rc-text); }
+.shell-account-link>span[aria-hidden] { font-size:14px; }
+.shell-profile { margin-top:8px; border-top:1px solid var(--rc-divider); border-radius:0; padding-top:12px; }
+.shell-profile>span { min-width:0; }
+.shell-profile strong { display:block; color:var(--rc-text); font-size:12px; margin-top:3px; overflow-wrap:anywhere; }
+.shell-profile small { font-size:10px; color:var(--rc-text-secondary); }
+.shell-account form { margin:0; }
+html[data-ui-theme="reconai"] .workspace-nav .shell-signout { width:100%; padding:6px 12px; min-height:32px; font-size:12px; color:var(--rc-text-secondary); }
+html[data-ui-theme="reconai"] .workspace-identity { margin-top:0; padding:12px 10px 4px; border-top:1px solid var(--rc-divider); flex-shrink:0; }
+html[data-ui-theme="reconai"] .workspace-identity strong { font-size:10px; }
+.shell-menu-button { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:6px; border:1px solid var(--rc-control-border); border-radius:var(--rc-radius-control); background:var(--rc-surface); color:var(--rc-text); cursor:pointer; }
+.shell-menu-button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; }
+#shell-nav-toggle[hidden],#shell-nav-close[hidden],#shell-navigation[hidden] { display:none!important; }
+@media (min-width:951px) and (max-width:1250px) {
+  html[data-ui-theme="reconai"] #top-bar { grid-template-columns:160px minmax(130px,1fr) minmax(140px,220px) auto auto; gap:12px; }
+  .shell-assessment { gap:8px; }
+  html[data-ui-theme="reconai"] .assessment-title strong { font-size:12px; }
+}
+@media (max-width:950px) {
+  :root[data-ui-theme="reconai"] { --shell-header-height:112px; }
+  html[data-ui-theme="reconai"] #top-bar { grid-template-columns:36px minmax(0,1fr) auto; grid-template-rows:40px 40px; grid-template-areas:"menu identity start" "search search assessments"; padding:12px; gap:8px 12px; }
+  html[data-ui-theme="reconai"] #top-bar .brand { display:none; }
+  #shell-nav-toggle { grid-area:menu; }
+  .shell-assessment { grid-area:identity; }
+  html[data-ui-theme="reconai"] .assessment-title { display:grid; }
+  html[data-ui-theme="reconai"] .assessment-title .eyebrow { display:block; font-size:8px; letter-spacing:.04em; }
+  html[data-ui-theme="reconai"] .assessment-title strong { font-size:12px; }
+  html[data-ui-theme="reconai"] #dashboard-status { display:inline-flex; font-size:8px; flex-shrink:0; }
+  html[data-ui-theme="reconai"] #top-bar .global-search { grid-area:search; max-width:none; order:initial; }
+  html[data-ui-theme="reconai"] #btn-start-scan { grid-area:start; }
+  html[data-ui-theme="reconai"] #btn-open-assessments { grid-area:assessments; order:initial; }
+  html[data-ui-theme="reconai"] #btn-open-assessments>span { display:inline; }
+  html[data-ui-theme="reconai"] body[data-shell-ready] .workspace-nav { top:0; bottom:0; left:0; right:auto; height:auto; width:min(280px,calc(100vw - 48px)); flex-direction:column; align-items:stretch; overflow-y:auto; overflow-x:hidden; border-right:1px solid var(--rc-divider); box-shadow:var(--rc-shadow-overlay); z-index:65; }
+  html[data-ui-theme="reconai"] body[data-shell-ready] .workspace-nav button { width:100%; text-align:left; }
+  html[data-ui-theme="reconai"] body[data-shell-ready] .workspace-nav .shell-menu-button { width:36px; min-height:36px; text-align:center; font-size:22px; }
+  html[data-ui-theme="reconai"] body[data-shell-ready] .workspace-nav .nav-icon { display:block; }
+  html[data-ui-theme="reconai"] body[data-shell-ready] .workspace-utilities { width:100%; flex-direction:column; border-left:0; border-top:1px solid var(--rc-divider); }
+  html[data-ui-theme="reconai"] body[data-shell-ready] .workspace-identity { display:flex; }
+  html[data-ui-theme="reconai"] body[data-shell-ready] .drawer-right,
+  html[data-ui-theme="reconai"] body[data-shell-ready] .details-panel { top:0; }
+  html[data-ui-theme="reconai"] body[data-shell-ready]:is([data-section="paths"],[data-section="explorer"],[data-section="impact"]) .map-workspace { top:0; }
+  html[data-ui-theme="reconai"] body[data-shell-ready]:is([data-section="paths"],[data-section="explorer"],[data-section="impact"]) .drawer-right { top:52%; }
+}

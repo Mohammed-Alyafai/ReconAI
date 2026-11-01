@@ -1,0 +1,36 @@
+/* ReconAI design foundations. Named tokens are the authority for new UI work.
+   Legacy aliases keep existing modules working during the phased redesign. */
+@font-face { font-family:"IBM Plex Sans"; src:url("../fonts/ibm-plex/IBMPlexSans-Regular.woff2") format("woff2"); font-style:normal; font-weight:400; font-display:swap; }
+@font-face { font-family:"IBM Plex Sans"; src:url("../fonts/ibm-plex/IBMPlexSans-SemiBold.woff2") format("woff2"); font-style:normal; font-weight:600; font-display:swap; }
+@font-face { font-family:"IBM Plex Sans"; src:url("../fonts/ibm-plex/IBMPlexSans-Bold.woff2") format("woff2"); font-style:normal; font-weight:700; font-display:swap; }
+@font-face { font-family:"IBM Plex Mono"; src:url("../fonts/ibm-plex/IBMPlexMono-Regular.woff2") format("woff2"); font-style:normal; font-weight:400; font-display:swap; }
+:root[data-ui-theme="reconai"] {
+  color-scheme:dark;
+  --rc-canvas:#0b1018; --rc-navigation:#0e1520;
+  --rc-surface:#131d2b; --rc-surface-raised:#1a2738;
+  --rc-divider:#2b3a4f; --rc-control-border:#61758f;
+  --rc-text:#eef3fa; --rc-text-secondary:#a9b8cc;
+  --rc-action:#78a9ff; --rc-action-ink:#0b1018; --rc-action-hover:#91b9ff;
+  --rc-evidence:#78cfca; --rc-success:#84d3ae;
+  --rc-critical:#ff8194; --rc-high:#ffb373; --rc-medium:#e9ca75;
+  --rc-low:#8eb6f4; --rc-info:#a9b8cc;
+  --rc-font:"IBM Plex Sans","Segoe UI",sans-serif;
+  --rc-mono:"IBM Plex Mono",Consolas,monospace;
+  --rc-space-1:4px; --rc-space-2:8px; --rc-space-3:12px; --rc-space-4:16px;
+  --rc-space-6:24px; --rc-space-8:32px; --rc-space-12:48px; --rc-space-16:64px;
+  --rc-radius-control:6px; --rc-radius-panel:10px; --rc-radius-preview:14px;
+  --rc-text-body:14px; --rc-text-small:12px;
+  --rc-shadow-overlay:0 16px 48px #0006;
+  --rc-motion-fast:120ms; --rc-motion-panel:180ms;
+  --void:var(--rc-canvas); --bg:var(--rc-canvas);
+  --surface:var(--rc-surface); --panel:var(--rc-surface); --glass-solid:var(--rc-surface);
+  --surface-raised:var(--rc-surface-raised); --glass-raised:var(--rc-surface-raised);
+  --glass:var(--rc-surface); --line:var(--rc-divider); --border:var(--rc-divider);
+  --line-bright:var(--rc-control-border); --ink:var(--rc-text); --text:var(--rc-text);
+  --muted:var(--rc-text-secondary); --quiet:var(--rc-text-secondary);
+  --acid:var(--rc-action); --accent:var(--rc-action); --cyan:var(--rc-evidence);
+  --critical:var(--rc-critical); --error:var(--rc-critical); --coral:var(--rc-critical);
+  --high:var(--rc-high); --medium:var(--rc-medium); --low:var(--rc-low); --info:var(--rc-info);
+  --font:var(--rc-font); --mono:var(--rc-mono); --radius:var(--rc-radius-control);
+  font-family:var(--rc-font);
+}

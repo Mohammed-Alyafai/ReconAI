@@ -1,0 +1,79 @@
+/* R2: clear entry points, a saved-history library and a focused scan form. */
+html[data-ui-theme="reconai"] .dashboard-next-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin:0 0 24px; }
+html[data-ui-theme="reconai"] .dashboard-next-actions button { display:flex; align-items:center; gap:14px; padding:18px; text-align:left; background:#fff; border:1px solid #dce1d7; border-radius:10px; min-width:0; color:#254b3d; }
+.dashboard-next-actions button>span:nth-child(2) { flex:1; }
+.dashboard-next-actions b { display:block; font-size:14px; line-height:1.4; }
+.dashboard-next-actions small { display:block; margin-top:6px; color:#58665e; font-size:12px; line-height:1.5; }
+.dashboard-action-number { color:#526b57; font:12px var(--mono); }
+html[data-ui-theme="reconai"] .dashboard-next-actions button:hover { background:#edf3e4; border-color:#718367; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-nav { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 24px; padding-bottom:16px; border-bottom:1px solid #dce1d7; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-nav button { padding:10px 18px; background:transparent; border:1px solid transparent; color:#405b49; font-size:13px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-nav button[aria-pressed="true"] { background:#254b3d; color:#fff; box-shadow:none; border-color:#254b3d; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) :is(.history-baseline,.history-filters label) { color:#405b49; font-size:13px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) :is(input,select) { background:#fff; color:#203a32; min-height:42px; }
+.timeline-library { margin:28px 0; }
+.timeline-library-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.timeline-library-heading h2 { margin:6px 0; }
+.timeline-library-heading label { display:grid; gap:6px; font-size:12px; color:#58665e; width:min(310px,100%); }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-timeline { list-style:none; padding:0; margin:20px 0; display:grid; gap:14px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-timeline li { padding:24px; margin:0; background:#fff; border:1px solid #dce1d7; border-left:4px solid #78946d; border-radius:10px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-timeline time { color:#58665e; font-size:12px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-timeline h3 { font-size:20px; margin:8px 0; color:#203a32; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-timeline p { font-size:13px; margin:8px 0; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) [data-history-open] { background:#254b3d; color:#fff; border-color:#254b3d; padding:10px 16px; margin:12px 8px 0 0; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) [data-history-baseline] { background:#f1f4ec; color:#254b3d; border-color:#718367; padding:10px 16px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) :is(.history-periods section,.history-movement,.history-summary article,.history-record,.history-trends) { background:#fff; color:#203a32; border:1px solid #dce1d7; border-radius:10px; padding:24px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-periods { margin-top:32px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-score-pair strong { color:#254b3d; font-size:32px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) :is(.history-periods span,.history-score-pair span,.history-summary h3,.history-record h3) { color:#405b49; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) :is(.assessment-note,.history-confidence) { background:#f0f3e9; color:#405b49; border-color:#718367; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) details>summary { color:#254b3d; font-size:13px; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) pre { background:#eef1e8; color:#203a32; border-color:#dce1d7; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) :is(.history-table-wrap th,.history-table-wrap tr:hover td) { background:#eef1e8; color:#203a32; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-trends text { fill:#405b49; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-trends :is(line,.axis) { stroke:#526b57; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-trends circle { fill:#fff; stroke:#254b3d; }
+html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-state { background:#eef1e8; color:#405b49; border:1px solid #718367; }
+html[data-ui-theme="reconai"] body[data-user-role] #scan-modal {
+ --rc-canvas:#fff; --rc-surface:#fbfaf7; --rc-surface-raised:#edf1e7; --rc-text:#203a32; --rc-text-secondary:#58665e; --rc-divider:#dce1d7; --rc-control-border:#7a897d; --rc-action:#295e45; --rc-action-ink:#fff; --rc-action-hover:#1b4933;
+ --ink:#203a32; --text:#203a32; --muted:#58665e; --quiet:#58665e; --surface:#fff; --surface-raised:#edf1e7; --line:#dce1d7; --acid:#295e45;
+ color:#203a32; color-scheme:light;
+}
+html[data-ui-theme="reconai"] #scan-modal .modal-content { width:min(850px,calc(100vw - 32px)); border:1px solid #dce1d7; background:#fbfaf7; border-radius:18px; box-shadow:0 24px 90px #0c201740; }
+html[data-ui-theme="reconai"] #scan-modal .modal-header { background:#fbfaf7; padding:24px 28px; border-color:#dce1d7; }
+html[data-ui-theme="reconai"] #scan-modal .modal-header h2 { font-size:28px; color:#203a32; }
+.scan-form-layout { display:grid; grid-template-columns:250px minmax(0,1fr); }
+.scan-form-guide { background:#254b3d; padding:28px; color:#fff; }
+html[data-ui-theme="reconai"] #scan-modal .scan-form-guide .eyebrow { color:#d4e4c9; font-size:10px; }
+.scan-form-guide h3 { font-size:27px; line-height:1.25; font-weight:400; margin:16px 0; letter-spacing:-.025em; }
+.scan-form-guide p { font-size:13px; color:#d4e4c9; line-height:1.65; }
+.scan-form-guide ol { padding:0; margin:28px 0 0; list-style:none; counter-reset:scan-step; }
+.scan-form-guide li { counter-increment:scan-step; position:relative; padding:0 0 24px 32px; font-size:13px; }
+.scan-form-guide li:before { content:counter(scan-step,decimal-leading-zero); position:absolute; left:0; color:#dceba3; font:11px var(--mono); top:3px; }
+.scan-form-guide li span { display:block; color:#d4e4c9; font-size:12px; line-height:1.6; margin-top:6px; }
+html[data-ui-theme="reconai"] #scan-modal .modal-body { padding:28px; }
+html[data-ui-theme="reconai"] #scan-modal .input-group { margin-bottom:22px; }
+html[data-ui-theme="reconai"] #scan-modal :is(label,.meta,.batch-hint,.approved-scope-note) { color:#58665e; }
+html[data-ui-theme="reconai"] #scan-modal label { color:#203a32; font-size:14px; }
+html[data-ui-theme="reconai"] #scan-modal :is(input,select,textarea) { min-height:44px; padding:12px; font-size:14px; background:#fff; color:#203a32; border-color:#7a897d; }
+html[data-ui-theme="reconai"] #scan-modal .approved-scope-note { margin:0; padding:16px 28px; background:#eef1e8; font-size:12px; }
+html[data-ui-theme="reconai"] #scan-modal .modal-footer { background:#fbfaf7; border-color:#dce1d7; padding:18px 28px; }
+html[data-ui-theme="reconai"] #scan-modal .modal-footer button { min-height:42px; padding:10px 20px; }
+html[data-ui-theme="reconai"] #scan-modal .scan-form-error { color:#922b3a; background:#fceef0; border-color:#b56a76; }
+@media(max-width:1100px) { html[data-ui-theme="reconai"] .dashboard-next-actions { grid-template-columns:1fr; } }
+@media(max-width:650px) {
+ .timeline-library-heading { align-items:stretch; flex-direction:column; }
+ .timeline-library-heading label { width:100%; }
+ .scan-form-layout { grid-template-columns:1fr; }
+ .scan-form-guide { padding:16px 22px; }
+ .scan-form-guide h3 { font-size:21px; margin:8px 0; }
+ .scan-form-guide h3 br { display:none; }
+ .scan-form-guide :is(p,ol) { display:none; }
+ html[data-ui-theme="reconai"] #scan-modal :is(.modal-header,.modal-body,.modal-footer) { padding:20px; }
+ html[data-ui-theme="reconai"] body:is([data-section="history"],[data-section="changes"]) .history-timeline li { padding:18px; }
+}
+
+html[data-ui-theme="reconai"] #scan-modal .scan-job-row { background:#eef1e8; border-color:#9ba892; color:#203a32; }
+html[data-ui-theme="reconai"] #scan-modal .scan-job-row :is(strong,.scan-job-status,.scan-job-stage) { color:#405b49; }
+html[data-ui-theme="reconai"] #scan-modal .job-failed .scan-job-status { color:#922b3a; }
+html[data-ui-theme="reconai"] #scan-modal .scan-job-error { color:#922b3a; }

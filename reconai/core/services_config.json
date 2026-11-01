@@ -1,0 +1,251 @@
+{
+  "RISKY_PORTS": {
+    "21": [
+      "FTP",
+      "medium",
+      "Unencrypted FTP transmits credentials in cleartext. Use SFTP (22) instead."
+    ],
+    "23": [
+      "Telnet",
+      "high",
+      "Telnet is unencrypted and obsolete. Disable and use SSH."
+    ],
+    "25": [
+      "SMTP",
+      "low",
+      "SMTP open to the internet; confirm it cannot be abused as an open relay."
+    ],
+    "53": [
+      "DNS",
+      "medium",
+      "Public DNS may allow zone transfer or amplification. Restrict recursion."
+    ],
+    "111": [
+      "rpcbind",
+      "high",
+      "rpcbind exposed publicly enables enumeration and is rarely needed externally."
+    ],
+    "135": [
+      "MSRPC",
+      "high",
+      "MSRPC exposed; a standard lateral-movement and enumeration target."
+    ],
+    "139": [
+      "NetBIOS",
+      "high",
+      "NetBIOS should never be internet-facing; it enables credential relay attacks."
+    ],
+    "445": [
+      "SMB",
+      "critical",
+      "SMB exposed to the internet is a top ransomware entry point. Block at the firewall."
+    ],
+    "1433": [
+      "MSSQL",
+      "high",
+      "SQL Server reachable from the internet. Restrict to application subnets."
+    ],
+    "1521": [
+      "Oracle",
+      "high",
+      "Oracle listener publicly reachable; restrict source addresses."
+    ],
+    "2049": [
+      "NFS",
+      "high",
+      "Possible NFS service reachable. Verify export permissions and restrict access to trusted clients. Mount access was not tested."
+    ],
+    "2375": [
+      "Docker API",
+      "critical",
+      "Possible Docker API reachable. Verify identity, authentication and TLS; an unauthenticated API could permit host control. Restrict access."
+    ],
+    "3306": [
+      "MySQL",
+      "high",
+      "MySQL directly exposed. Restrict to application servers."
+    ],
+    "3389": [
+      "RDP",
+      "critical",
+      "RDP exposed to the internet is heavily brute-forced and is a common ransomware vector."
+    ],
+    "5432": [
+      "PostgreSQL",
+      "high",
+      "PostgreSQL directly exposed. Restrict to application servers."
+    ],
+    "5900": [
+      "VNC",
+      "critical",
+      "VNC exposed; often weakly authenticated or unauthenticated. Remove from the internet."
+    ],
+    "6379": [
+      "Redis",
+      "critical",
+      "Possible Redis service reachable. Verify authentication, ACLs and protected mode. Restrict access; this observation does not establish code execution."
+    ],
+    "9200": [
+      "Elasticsearch",
+      "critical",
+      "Elasticsearch exposed without authentication leaks indexed data."
+    ],
+    "27017": [
+      "MongoDB",
+      "critical",
+      "MongoDB exposed without authentication has led to mass data leaks."
+    ],
+    "3000": [
+      "Grafana or app admin",
+      "high",
+      "Possible application or administration service reachable. Verify identity and access controls; restrict administration to trusted networks or SSO."
+    ],
+    "5601": [
+      "Kibana",
+      "high",
+      "Possible Kibana service reachable. Verify authentication and data permissions. Restrict administration to trusted networks."
+    ],
+    "15672": [
+      "RabbitMQ management",
+      "high",
+      "Possible RabbitMQ management service reachable. Verify authentication and permissions. Restrict administration to trusted networks."
+    ],
+    "6443": [
+      "Kubernetes API",
+      "critical",
+      "Possible Kubernetes API reachable. Verify authentication, authorization and intended exposure; restrict source networks where practical."
+    ],
+    "10250": [
+      "Kubelet API",
+      "critical",
+      "Possible Kubelet API reachable. Verify authentication and authorization; excessive permissions could allow node control. Restrict access."
+    ],
+    "2379": [
+      "etcd",
+      "critical",
+      "Possible etcd service reachable. Verify mutual TLS and authorization; unauthorized access could disclose sensitive configuration. Restrict access."
+    ],
+    "1883": [
+      "MQTT",
+      "medium",
+      "MQTT broker exposed; verify authentication and topic ACLs are enforced."
+    ],
+    "5000": [
+      "Flask/app server",
+      "medium",
+      "A development or app server port is publicly reachable. Verify it is intended to be exposed."
+    ],
+    "8081": [
+      "app server",
+      "medium",
+      "A non-standard application port is publicly reachable. Verify it is intended to be exposed."
+    ],
+    "8000": [
+      "HTTP alternate",
+      "low",
+      "Non-standard HTTP port; verify it is intended to be public."
+    ],
+    "8080": [
+      "HTTP alternate",
+      "low",
+      "Non-standard HTTP port; verify it is intended to be public."
+    ],
+    "8008": [
+      "HTTP alternate",
+      "low",
+      "Non-standard HTTP port; verify it is intended to be public."
+    ],
+    "8443": [
+      "HTTPS alternate",
+      "low",
+      "Non-standard HTTPS port; verify it is intended to be public."
+    ],
+    "8888": [
+      "HTTP alternate",
+      "low",
+      "Non-standard HTTP port; verify it is intended to be public."
+    ],
+    "9000": [
+      "HTTP alternate",
+      "low",
+      "Non-standard HTTP port; verify it is intended to be public."
+    ],
+    "9090": [
+      "HTTP alternate",
+      "low",
+      "Non-standard HTTP port; verify it is intended to be public."
+    ]
+  },
+  "EXPOSED_RISK": {
+    "exposed-dotenv": [
+      "CRITICAL",
+      "Exposed .env file",
+      "T1552.001",
+      "A .env file is reachable over HTTP. It commonly contains database credentials, API keys and secrets. Rotate every exposed credential immediately and block the file at the web server."
+    ],
+    "exposed-git": [
+      "HIGH",
+      "Exposed .git directory",
+      "T1213",
+      "A .git directory is publicly reachable, exposing full source history \u2014 including deleted secrets. Remove it from the document root."
+    ],
+    "phpmyadmin": [
+      "HIGH",
+      "phpMyAdmin publicly reachable",
+      "T1190",
+      "phpMyAdmin exposed to the internet invites credential brute-forcing. Restrict by IP or place behind SSO."
+    ],
+    "spring-boot": [
+      "MEDIUM",
+      "Spring Boot actuator exposed",
+      "T1190",
+      "Spring Boot actuators can leak configuration and environment values. Restrict /actuator to internal networks."
+    ],
+    "apache-status": [
+      "LOW",
+      "Apache server-status exposed",
+      "T1082",
+      "server-status reveals request details and connected IPs. Restrict access."
+    ],
+    "graphql": [
+      "LOW",
+      "GraphQL endpoint exposed",
+      "T1190",
+      "An open GraphQL endpoint may allow introspection and schema enumeration."
+    ]
+  },
+  "UNAUTH_SERVICES": {
+    "6379": [
+      "Redis",
+      "execute_on_host"
+    ],
+    "27017": [
+      "MongoDB",
+      "execute_on_host"
+    ],
+    "2379": [
+      "etcd",
+      "obtain_credentials"
+    ],
+    "2375": [
+      "Docker API",
+      "execute_on_host"
+    ],
+    "9200": [
+      "Elasticsearch",
+      "access_data_store"
+    ],
+    "6443": [
+      "Kubernetes API",
+      "execute_on_host"
+    ],
+    "10250": [
+      "Kubelet API",
+      "execute_on_host"
+    ],
+    "3389": [
+      "RDP",
+      "obtain_credentials"
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "status": "PASS",
+  "release_candidate_files": 218,
+  "reachable_commits": 10,
+  "tracked_git_blobs_checked": 316,
+  "credential_or_private_key_matches": [],
+  "scope": "Known configured key/secret values and private-key headers; no exhaustive unknown-secret guarantee. Actual databases/backups/QA excluded by allowlist.",
+  "dependency_audits": {
+    "production": {
+      "packages": 42,
+      "vulnerabilities": 0
+    },
+    "toolchain": {
+      "packages": 76,
+      "vulnerabilities": 0
+    },
+    "npm": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependencies": {
+        "prod": 44,
+        "dev": 27,
+        "optional": 26,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 70
+      }
+    }
+  },
+  "final_candidate_rescan": "PASS"
+}

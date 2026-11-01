@@ -1,0 +1,467 @@
+{
+  "version": "phase16-corpus-1",
+  "created": "2026-10-19",
+  "scope": "Finite synthetic conformance corpus; not population accuracy. No public network, no live model.",
+  "thresholds": {
+    "exact_case_pass_fraction": 1.0,
+    "unknown_overclaims": 0,
+    "unexpected_findings": 0
+  },
+  "metric_policy": "Group by category AND mode; TP/FP/FN/TN only for binary labeled cases; unknowns reported separately; undefined precision/recall are null. Errors fail gates.",
+  "cases": [
+    {
+      "id": "tcp-live-open",
+      "category": "tcp-state",
+      "mode": "loopback",
+      "input": {
+        "state": "open"
+      },
+      "expected": "open",
+      "truth": "positive",
+      "rationale": "Owned listener accepts or a bound non-listening socket refuses TCP; no external destination."
+    },
+    {
+      "id": "tcp-live-closed",
+      "category": "tcp-state",
+      "mode": "loopback",
+      "input": {
+        "state": "closed"
+      },
+      "expected": "closed",
+      "truth": "negative",
+      "rationale": "Owned listener accepts or a bound non-listening socket refuses TCP; no external destination."
+    },
+    {
+      "id": "tcp-injected-closed",
+      "category": "tcp-state",
+      "mode": "adapter-injection",
+      "input": {
+        "state": "closed"
+      },
+      "expected": "closed",
+      "truth": "negative",
+      "rationale": "Injected refusal, timeout or route error must retain its distinct observation state."
+    },
+    {
+      "id": "tcp-injected-unknown",
+      "category": "tcp-state",
+      "mode": "adapter-injection",
+      "input": {
+        "state": "unknown"
+      },
+      "expected": "unknown",
+      "truth": "unknown",
+      "rationale": "Injected refusal, timeout or route error must retain its distinct observation state."
+    },
+    {
+      "id": "tcp-injected-error",
+      "category": "tcp-state",
+      "mode": "adapter-injection",
+      "input": {
+        "state": "error"
+      },
+      "expected": "error",
+      "truth": "unknown",
+      "rationale": "Injected refusal, timeout or route error must retain its distinct observation state."
+    },
+    {
+      "id": "http-marker",
+      "category": "http-dotenv",
+      "mode": "loopback",
+      "input": {
+        "status": 200,
+        "body": "APP_KEY=SYNTHETIC_NOT_A_SECRET"
+      },
+      "expected": "positive",
+      "truth": "positive",
+      "rationale": "Detection requires HTTP 200 and the dotenv marker; redirects must not be followed."
+    },
+    {
+      "id": "http-generic-200",
+      "category": "http-dotenv",
+      "mode": "loopback",
+      "input": {
+        "status": 200,
+        "body": "Welcome to a normal page"
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "Detection requires HTTP 200 and the dotenv marker; redirects must not be followed."
+    },
+    {
+      "id": "http-forbidden",
+      "category": "http-dotenv",
+      "mode": "loopback",
+      "input": {
+        "status": 403,
+        "body": "APP_KEY=SYNTHETIC"
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "Detection requires HTTP 200 and the dotenv marker; redirects must not be followed."
+    },
+    {
+      "id": "http-redirect",
+      "category": "http-dotenv",
+      "mode": "loopback",
+      "input": {
+        "status": 302,
+        "body": "APP_KEY=SYNTHETIC"
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "Detection requires HTTP 200 and the dotenv marker; redirects must not be followed."
+    },
+    {
+      "id": "http-missing",
+      "category": "http-dotenv",
+      "mode": "loopback",
+      "input": {
+        "status": 404,
+        "body": "APP_KEY=SYNTHETIC"
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "Detection requires HTTP 200 and the dotenv marker; redirects must not be followed."
+    },
+    {
+      "id": "dns-exists",
+      "category": "dns-query",
+      "mode": "adapter-injection",
+      "input": {
+        "outcome": "EXISTS"
+      },
+      "expected": "EXISTS",
+      "truth": "positive",
+      "rationale": "A resolver failure is not authoritative DNS absence."
+    },
+    {
+      "id": "dns-absent",
+      "category": "dns-query",
+      "mode": "adapter-injection",
+      "input": {
+        "outcome": "ABSENT"
+      },
+      "expected": "ABSENT",
+      "truth": "negative",
+      "rationale": "A resolver failure is not authoritative DNS absence."
+    },
+    {
+      "id": "dns-timeout",
+      "category": "dns-query",
+      "mode": "adapter-injection",
+      "input": {
+        "outcome": "TIMEOUT"
+      },
+      "expected": "TIMEOUT",
+      "truth": "unknown",
+      "rationale": "A resolver failure is not authoritative DNS absence."
+    },
+    {
+      "id": "dns-error",
+      "category": "dns-query",
+      "mode": "adapter-injection",
+      "input": {
+        "outcome": "ERROR"
+      },
+      "expected": "ERROR",
+      "truth": "unknown",
+      "rationale": "A resolver failure is not authoritative DNS absence."
+    },
+    {
+      "id": "dns-unknown",
+      "category": "dns-query",
+      "mode": "adapter-injection",
+      "input": {
+        "outcome": "UNKNOWN"
+      },
+      "expected": "UNKNOWN",
+      "truth": "unknown",
+      "rationale": "A resolver failure is not authoritative DNS absence."
+    },
+    {
+      "id": "port-rule-6379-open",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 6379,
+        "state": "open"
+      },
+      "expected": "positive",
+      "truth": "positive",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "port-rule-6379-closed",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 6379,
+        "state": "closed"
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "port-rule-6379-unknown",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 6379,
+        "state": "unknown"
+      },
+      "expected": "unknown",
+      "truth": "unknown",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "port-rule-3306-open",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 3306,
+        "state": "open"
+      },
+      "expected": "positive",
+      "truth": "positive",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "port-rule-3306-closed",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 3306,
+        "state": "closed"
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "port-rule-3306-unknown",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 3306,
+        "state": "unknown"
+      },
+      "expected": "unknown",
+      "truth": "unknown",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "port-rule-3389-open",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 3389,
+        "state": "open"
+      },
+      "expected": "positive",
+      "truth": "positive",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "port-rule-3389-closed",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 3389,
+        "state": "closed"
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "port-rule-3389-unknown",
+      "category": "port-rule",
+      "mode": "seeded",
+      "input": {
+        "port": 3389,
+        "state": "unknown"
+      },
+      "expected": "unknown",
+      "truth": "unknown",
+      "rationale": "Only observed open ports license the exposure rule; unknown must retain uncertainty."
+    },
+    {
+      "id": "tech-exposed-dotenv-95",
+      "category": "technology-rule",
+      "mode": "seeded",
+      "input": {
+        "name": "exposed-dotenv",
+        "confidence": 95
+      },
+      "expected": "positive",
+      "truth": "positive",
+      "rationale": "An exposure marker needs sufficient confidence; ordinary product identification alone is not exposure."
+    },
+    {
+      "id": "tech-exposed-dotenv-30",
+      "category": "technology-rule",
+      "mode": "seeded",
+      "input": {
+        "name": "exposed-dotenv",
+        "confidence": 30
+      },
+      "expected": "unknown",
+      "truth": "unknown",
+      "rationale": "An exposure marker needs sufficient confidence; ordinary product identification alone is not exposure."
+    },
+    {
+      "id": "tech-nginx-95",
+      "category": "technology-rule",
+      "mode": "seeded",
+      "input": {
+        "name": "nginx",
+        "confidence": 95
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "An exposure marker needs sufficient confidence; ordinary product identification alone is not exposure."
+    },
+    {
+      "id": "email-dmarc-absent",
+      "category": "email-dmarc",
+      "mode": "seeded",
+      "input": {
+        "state": "ABSENT"
+      },
+      "expected": "positive",
+      "truth": "positive",
+      "rationale": "An explicitly absent DMARC record is a finding; rejecting policy is the negative control; failure preserves unknown."
+    },
+    {
+      "id": "email-dmarc-exists",
+      "category": "email-dmarc",
+      "mode": "seeded",
+      "input": {
+        "state": "EXISTS"
+      },
+      "expected": "negative",
+      "truth": "negative",
+      "rationale": "An explicitly absent DMARC record is a finding; rejecting policy is the negative control; failure preserves unknown."
+    },
+    {
+      "id": "email-dmarc-timeout",
+      "category": "email-dmarc",
+      "mode": "seeded",
+      "input": {
+        "state": "TIMEOUT"
+      },
+      "expected": "unknown",
+      "truth": "unknown",
+      "rationale": "An explicitly absent DMARC record is a finding; rejecting policy is the negative control; failure preserves unknown."
+    },
+    {
+      "id": "email-dmarc-error",
+      "category": "email-dmarc",
+      "mode": "seeded",
+      "input": {
+        "state": "ERROR"
+      },
+      "expected": "unknown",
+      "truth": "unknown",
+      "rationale": "An explicitly absent DMARC record is a finding; rejecting policy is the negative control; failure preserves unknown."
+    },
+    {
+      "id": "applicability-2.4.57",
+      "category": "cve-applicability",
+      "mode": "seeded",
+      "input": {
+        "version": "2.4.57"
+      },
+      "expected": "APPLICABLE",
+      "truth": "positive",
+      "rationale": "Synthetic Apache interval [2.4.0, 2.4.58); missing or backported versions cannot prove applicability."
+    },
+    {
+      "id": "applicability-2.4.58",
+      "category": "cve-applicability",
+      "mode": "seeded",
+      "input": {
+        "version": "2.4.58"
+      },
+      "expected": "NOT_APPLICABLE",
+      "truth": "negative",
+      "rationale": "Synthetic Apache interval [2.4.0, 2.4.58); missing or backported versions cannot prove applicability."
+    },
+    {
+      "id": "applicability-None",
+      "category": "cve-applicability",
+      "mode": "seeded",
+      "input": {
+        "version": null
+      },
+      "expected": "POTENTIALLY_APPLICABLE",
+      "truth": "unknown",
+      "rationale": "Synthetic Apache interval [2.4.0, 2.4.58); missing or backported versions cannot prove applicability."
+    },
+    {
+      "id": "applicability-2.4.57-ubuntu",
+      "category": "cve-applicability",
+      "mode": "seeded",
+      "input": {
+        "version": "2.4.57-ubuntu"
+      },
+      "expected": "POTENTIALLY_APPLICABLE",
+      "truth": "unknown",
+      "rationale": "Synthetic Apache interval [2.4.0, 2.4.58); missing or backported versions cannot prove applicability."
+    },
+    {
+      "id": "tls-valid",
+      "category": "tls-certificate",
+      "mode": "seeded-certificate",
+      "input": {
+        "before_days": -2,
+        "after_days": 90,
+        "san": "lab.example.test"
+      },
+      "expected": "VALID",
+      "truth": "negative",
+      "rationale": "Generated certificate validity/SAN evidence only; chain trust and live TLS transport are not measured."
+    },
+    {
+      "id": "tls-expired",
+      "category": "tls-certificate",
+      "mode": "seeded-certificate",
+      "input": {
+        "before_days": -90,
+        "after_days": -2,
+        "san": "lab.example.test"
+      },
+      "expected": "EXPIRED",
+      "truth": "positive",
+      "rationale": "Generated certificate validity/SAN evidence only; chain trust and live TLS transport are not measured."
+    },
+    {
+      "id": "tls-future",
+      "category": "tls-certificate",
+      "mode": "seeded-certificate",
+      "input": {
+        "before_days": 2,
+        "after_days": 90,
+        "san": "lab.example.test"
+      },
+      "expected": "NOT_YET_VALID",
+      "truth": "positive",
+      "rationale": "Generated certificate validity/SAN evidence only; chain trust and live TLS transport are not measured."
+    },
+    {
+      "id": "tls-mismatch",
+      "category": "tls-certificate",
+      "mode": "seeded-certificate",
+      "input": {
+        "before_days": -2,
+        "after_days": 90,
+        "san": "other.example.test"
+      },
+      "expected": "HOSTNAME_MISMATCH",
+      "truth": "positive",
+      "rationale": "Generated certificate validity/SAN evidence only; chain trust and live TLS transport are not measured."
+    }
+  ]
+}
