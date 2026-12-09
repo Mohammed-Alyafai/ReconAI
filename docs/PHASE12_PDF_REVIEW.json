@@ -1,0 +1,107 @@
+{
+  "model": "reports-v1",
+  "method": "Single local offline synthetic report generation. No enterprise capacity claim.",
+  "samples": [
+    {
+      "name": "Executive_Complete",
+      "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Executive_Complete.pdf",
+      "generation_ms": 41.44,
+      "bytes": 51257,
+      "pages": 6,
+      "sample_pages": {
+        "cover": 1,
+        "posture": 2,
+        "paths": 4,
+        "fixes": 5
+      }
+    },
+    {
+      "name": "Executive_Partial",
+      "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Executive_Partial.pdf",
+      "generation_ms": 23.81,
+      "bytes": 51336,
+      "pages": 6,
+      "sample_pages": {
+        "cover": 1,
+        "posture": 2,
+        "paths": 4,
+        "fixes": 5
+      }
+    },
+    {
+      "name": "Technical_Complete",
+      "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Technical_Complete.pdf",
+      "generation_ms": 37.23,
+      "bytes": 58945,
+      "pages": 12,
+      "sample_pages": {
+        "cover": 1,
+        "posture": 2,
+        "paths": 7,
+        "fixes": 8,
+        "evidence": 11
+      }
+    },
+    {
+      "name": "Technical_Partial",
+      "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Technical_Partial.pdf",
+      "generation_ms": 37.77,
+      "bytes": 58999,
+      "pages": 12,
+      "sample_pages": {
+        "cover": 1,
+        "posture": 2,
+        "paths": 7,
+        "fixes": 8,
+        "evidence": 11
+      }
+    },
+    {
+      "name": "Technical_History",
+      "file": "D:\\ReconAI\\output\\pdf\\phase12\\ReconAI_Technical_History.pdf",
+      "generation_ms": 55.9,
+      "bytes": 64149,
+      "pages": 14,
+      "sample_pages": {
+        "cover": 1,
+        "posture": 2,
+        "paths": 7,
+        "fixes": 8,
+        "history": 9,
+        "evidence": 13
+      }
+    }
+  ],
+  "performance": [
+    {
+      "size": "small",
+      "services_findings_cves_each": 1,
+      "generation_ms": 41.43,
+      "bytes": 58873,
+      "pages": 12
+    },
+    {
+      "size": "medium",
+      "services_findings_cves_each": 15,
+      "generation_ms": 125.94,
+      "bytes": 74770,
+      "pages": 25
+    },
+    {
+      "size": "large",
+      "services_findings_cves_each": 100,
+      "generation_ms": 399.02,
+      "bytes": 113850,
+      "pages": 56
+    }
+  ],
+  "long_table_review": {
+    "file": "D:\\ReconAI\\test-artifacts\\phase12\\long-evidence.pdf",
+    "pages": 35,
+    "bytes": 88275,
+    "generation_ms": 283.1,
+    "sample_page": 5,
+    "note": "80 synthetic technology rows; 60 displayed, long cells explicitly clipped; reviewed repeated-header continuation page."
+  },
+  "visual_review": "Representative covers/posture for all five report types, saved path/remediation/history/evidence pages and long-table continuation inspected as Poppler images. Sparse path continuation fixed by reducing paragraph after-spacing without shrinking type."
+}

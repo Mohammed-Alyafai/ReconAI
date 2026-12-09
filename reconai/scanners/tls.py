@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import ipaddress
 import logging
 import ssl
 
@@ -16,6 +17,8 @@ from cryptography import x509
 from cryptography.hazmat.backends import default_backend
 
 from reconai.core.models import TLSFinding
+from reconai.core.config import scanner_option
+from reconai.scanners import sslyze_trust
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +39,8 @@ def _name_to_str(name: x509.Name) -> str | None:
         return None
 
 
-def _san_covers_host(san: list[str], host: str, subject: str | None) -> bool:
-    """Does any SAN (or the CN) actually cover *host*?
+def _san_covers_host(san: list[str], host: str) -> bool:
+    """Does a DNS/IP subjectAltName actually identify *host*?
 
     Wildcards must be handled: a SAN of ``*.example.com`` validly covers
     ``www.example.com`` but not ``a.b.example.com`` (one label only) — treating
@@ -45,17 +48,11 @@ def _san_covers_host(san: list[str], host: str, subject: str | None) -> bool:
     finding on a correctly configured site.
     """
     host = host.lower().rstrip(".")
+    try:
+        host = ipaddress.ip_address(host).compressed
+    except ValueError:
+        pass
     names = [s.lower().rstrip(".") for s in san]
-    # CN fallback, tolerant of the "CN=..." form rfc4514_string emits.
-    cn = ""
-    if subject:
-        for part in subject.split(","):
-            key, _, value = part.strip().partition("=")
-            if key.strip().upper() == "CN":
-                cn = value.strip().lower().rstrip(".")
-                break
-    if cn:
-        names.append(cn)
 
     for name in names:
         if name == host:
@@ -106,16 +103,22 @@ def analyse_certificate(host: str, cert: x509.Certificate, tls_version: str | No
 
     # SAN coverage: does the cert actually claim to serve this hostname?
     san: list[str] = []
+    san_extension_present = False
     try:
         san_extension = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName)
+        san_extension_present = True
         san = san_extension.value.get_values_for_type(x509.DNSName)
+        san.extend(
+            str(address)
+            for address in san_extension.value.get_values_for_type(x509.IPAddress)
+        )
     except x509.ExtensionNotFound:
         pass
 
-    covers_host = _san_covers_host(san, host, subject)
-    if san and not covers_host:
+    covers_host = _san_covers_host(san, host)
+    if san_extension_present and not covers_host:
         problems.append(f"Certificate SANs do not cover {host}.")
-    if not san and not self_signed:
+    if not san_extension_present and not self_signed:
         problems.append("No Subject Alternative Name extension.")
 
     version = tls_version.split(" ")[0] if tls_version else None
@@ -142,11 +145,21 @@ def analyse_certificate(host: str, cert: x509.Certificate, tls_version: str | No
         cipher=cipher,
         weak_protocol=weak,
         problems=problems,
+        hostname_valid=covers_host if san_extension_present else None,
+        certificate_state=('EXPIRED' if expired else 'NOT_YET_VALID' if not_before > now else
+                           'HOSTNAME_MISMATCH' if san_extension_present and not covers_host else
+                           'VALID' if covers_host else 'UNKNOWN'),
+        check_state='FAIL' if problems else 'UNKNOWN',
     )
 
 
-async def analyse_tls(host: str, port: int = 443, timeout: float = 6.0) -> TLSFinding | None:
+async def analyse_tls(
+    host: str, port: int = 443, timeout: float | None = None,
+    address: str | None = None,
+    detailed: bool = False,
+) -> TLSFinding | None:
     """Connect over TLS, capture the peer certificate and analyse it."""
+    timeout = scanner_option("tls_timeout", 6.0) if timeout is None else timeout
     ctx = ssl.create_default_context()
     # We are auditing, not verifying trust — an invalid cert is a finding, not an error.
     ctx.check_hostname = False
@@ -165,26 +178,62 @@ async def analyse_tls(host: str, port: int = 443, timeout: float = 6.0) -> TLSFi
         except ssl.SSLError:
             continue
     try:
-        raw = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ctx, server_hostname=host), timeout=timeout)
+        raw = await asyncio.wait_for(
+            asyncio.open_connection(address or host, port, ssl=ctx, server_hostname=host),
+            timeout=timeout,
+        )
     except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError) as exc:
         logger.debug("TLS probe failed for %s:%s — %s", host, port, exc)
-        return None
+        return TLSFinding(hostname=host, ip=address, port=port, check_state='UNKNOWN' if isinstance(exc, TimeoutError) else 'ERROR',
+                          certificate_state='UNKNOWN' if isinstance(exc, TimeoutError) else 'ERROR', error=type(exc).__name__) if detailed else None
     reader, writer = raw
     try:
         ssl_object = writer.get_extra_info("ssl_object")
         if ssl_object is None:
-            return None
+            return TLSFinding(hostname=host, ip=address, port=port, error='No TLS session') if detailed else None
         der = ssl_object.getpeercert(binary_form=True)
         cipher = ssl_object.cipher()
         cipher_name = cipher[0] if cipher else None
         if not der:
-            return None
+            return TLSFinding(hostname=host, ip=address, port=port, error='No peer certificate') if detailed else None
         cert = x509.load_der_x509_certificate(der, default_backend())
         version = ssl_object.version()
-        return analyse_certificate(host, cert, f"{version} / {cipher_name}" if cipher_name else version, cipher_name)
+        finding = analyse_certificate(host, cert, version, cipher_name)
+        finding.ip, finding.port = address, port
+        # A second, verified handshake distinguishes certificate inspection from
+        # trust validation. Both connections use the same pinned literal IP.
+        live_trusted = None
+        try:
+            _, verified = await asyncio.wait_for(asyncio.open_connection(address or host, port,
+                ssl=ssl.create_default_context(), server_hostname=host), timeout=timeout)
+            live_trusted = True
+            verified_ssl = verified.get_extra_info('ssl_object')
+            finding.chain_valid = True if verified_ssl and verified_ssl.getpeercert(binary_form=True) == der else None
+            if finding.chain_valid is None:
+                finding.error = 'Certificate changed or unavailable during trust verification'
+            verified.close()
+            try:
+                await verified.wait_closed()
+            except OSError:
+                pass
+            if finding.chain_valid and finding.certificate_state == 'VALID' and not finding.problems:
+                finding.check_state = 'PASS'
+        except ssl.SSLCertVerificationError as exc:
+            live_trusted = False
+            finding.chain_valid = False
+            finding.check_state = 'FAIL'
+            finding.error = getattr(exc, 'verify_message', None) or 'Certificate trust validation failed'
+        except (OSError, asyncio.TimeoutError, ssl.SSLError) as exc:
+            finding.chain_valid = None
+            finding.error = f'Trust verification: {type(exc).__name__}'
+            if finding.check_state != 'FAIL':
+                finding.check_state = 'UNKNOWN'
+        if detailed:
+            finding.sslyze_check = await sslyze_trust.compare(host, ssl_object, der, live_trusted)
+        return finding
     except (ssl.SSLError, ValueError) as exc:
         logger.debug("Certificate parse failed for %s — %s", host, exc)
-        return None
+        return TLSFinding(hostname=host, ip=address, port=port, check_state='ERROR', certificate_state='ERROR', error=type(exc).__name__) if detailed else None
     finally:
         try:
             writer.close()

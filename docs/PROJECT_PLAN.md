@@ -1,4 +1,11 @@
+> Historical document. Phase definitions and status here are superseded by [RECONAI_ROADMAP.md](RECONAI_ROADMAP.md), frozen on 2026-10-11.
+
 # ReconAI — Full Project Plan & Status
+
+> **Historical snapshot (5 October 2026).** This plan predates the web
+> workspace, persistent scan queue, later AI/graph work, and current engine
+> hardening. Its counts, status, and remaining-work list are not current; use
+> the repository root `README.md` for current project status.
 
 **Project root:** `C:\Users\mooda\Desktop\CLP\ReconAI\`
 **Prepared:** 5 October 2026

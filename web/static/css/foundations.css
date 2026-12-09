@@ -1,0 +1,40 @@
+/* Presentation-only adapters. No layout, visibility, navigation or event hooks. */
+html[data-ui-theme="reconai"] body { background:var(--rc-canvas); color:var(--rc-text); font-family:var(--rc-font); font-size:var(--rc-text-body); line-height:1.5; }
+html[data-ui-theme="reconai"] :is(button,input,select,textarea) { font-family:var(--rc-font); }
+html[data-ui-theme="reconai"] :is(h1,h2,h3) { font-family:var(--rc-font); }
+html[data-ui-theme="reconai"] :is(code,pre,kbd,.mono) { font-family:var(--rc-mono); }
+html[data-ui-theme="reconai"] :is(.metric-card,.overview-metric,.inventory-table,.risk-pill) { font-variant-numeric:tabular-nums; }
+html[data-ui-theme="reconai"] :is(.dashboard-content p,.view-heading p,.auth-card p,.fine-print,.muted) { color:var(--rc-text-secondary); }
+html[data-ui-theme="reconai"] :is(.dashboard-content p,.view-heading p) { font-size:var(--rc-text-body); line-height:1.65; }
+html[data-ui-theme="reconai"] :is(#top-bar,.workspace-nav,.governance-header) { background:var(--rc-navigation); border-color:var(--rc-divider); }
+html[data-ui-theme="reconai"] :is(.auth-card,.admin-section,.overview-metric,.llm-response) { background:var(--rc-surface); border-radius:var(--rc-radius-panel); }
+html[data-ui-theme="reconai"] .auth-story { background:none; }
+html[data-ui-theme="reconai"] :is(.brand-mark,.btn-primary,.primary,.dashboard-content .btn-primary) { background:var(--rc-action); color:var(--rc-action-ink); border-color:var(--rc-action); box-shadow:none; }
+html[data-ui-theme="reconai"] :is(.btn-primary,.primary,.dashboard-content .btn-primary):hover:not(:disabled) { background:var(--rc-action-hover); color:var(--rc-action-ink); filter:none; transform:none; }
+html[data-ui-theme="reconai"] :is(.btn-primary,.btn-secondary,.primary,.dashboard-content button,:where(#details-content) button) { border-radius:var(--rc-radius-control); }
+html[data-ui-theme="reconai"] :is(.btn-secondary,.dashboard-content button:not(.btn-primary),:where(#details-content) button:not(.btn-primary)) { background:var(--rc-surface-raised); color:var(--rc-text); border-color:var(--rc-control-border); }
+html[data-ui-theme="reconai"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),select,textarea) { background:var(--rc-canvas); color:var(--rc-text); border-color:var(--rc-control-border); border-radius:var(--rc-radius-control); caret-color:var(--rc-action); }
+html[data-ui-theme="reconai"] :is(input,textarea)::placeholder { color:var(--rc-text-secondary); opacity:1; }
+html[data-ui-theme="reconai"] :is(input[type="checkbox"],input[type="radio"],input[type="range"]) { accent-color:var(--rc-action); }
+html[data-ui-theme="reconai"] .global-search { background:var(--rc-canvas); border-color:var(--rc-control-border); }
+html[data-ui-theme="reconai"] .global-search input { background:transparent; }
+html[data-ui-theme="reconai"] .workspace-nav button[aria-pressed="true"] { color:var(--rc-text); background:var(--rc-surface-raised); }
+/* Keep selected report/history choices visible after shared button adapters. */
+html[data-ui-theme="reconai"] :is(.history-nav,.report-audiences) button[aria-pressed="true"] { background:var(--rc-surface-raised); color:var(--rc-text); border-color:var(--rc-action); box-shadow:inset 0 2px var(--rc-action); }
+html[data-ui-theme="reconai"] :is(.eyebrow,.workspace-nav-title,.workspace-identity) { color:var(--rc-text-secondary); }
+html[data-ui-theme="reconai"] :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible { outline:2px solid var(--rc-action); outline-offset:3px; }
+html[data-ui-theme="reconai"] .global-search:focus-within { outline:2px solid var(--rc-action); outline-offset:3px; }
+html[data-ui-theme="reconai"] :is(button,input,select,textarea):disabled { opacity:1; color:var(--rc-text-secondary); background:var(--rc-surface-raised); border-color:var(--rc-divider); cursor:not-allowed; }
+html[data-ui-theme="reconai"] .btn-primary:disabled,
+html[data-ui-theme="reconai"] .primary:disabled,
+html[data-ui-theme="reconai"] .dashboard-content .btn-primary:disabled { color:var(--rc-text-secondary); background:var(--rc-surface-raised); border-color:var(--rc-divider); }
+html[data-ui-theme="reconai"] .skip-workspace { background:var(--rc-surface-raised); border-color:var(--rc-action); color:var(--rc-text); }
+html[data-ui-theme="reconai"] ::selection { background:var(--rc-action); color:var(--rc-action-ink); }
+html[data-ui-theme="reconai"] :is(button,a,input,select,textarea) { transition:background-color var(--rc-motion-fast),border-color var(--rc-motion-fast),color var(--rc-motion-fast); }
+@media (prefers-reduced-motion:reduce) {
+  html[data-ui-theme="reconai"] *,html[data-ui-theme="reconai"] *::before,html[data-ui-theme="reconai"] *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+}
+@media (forced-colors:active) {
+  html[data-ui-theme="reconai"] :is(button,input,select,textarea) { border:1px solid ButtonText; }
+  html[data-ui-theme="reconai"] :focus-visible { outline-color:Highlight; }
+}

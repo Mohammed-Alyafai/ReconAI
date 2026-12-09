@@ -1,0 +1,32 @@
+{
+  "scope": "Fresh extraction and fresh production-only virtual environment on the existing Windows host; not a separate clean machine.",
+  "archive": {
+    "file": "C:\\Users\\mooda\\Documents\\New project\\phase14-1-evidence\\ReconAI-phase14-baseline.zip",
+    "version": "1.0.1",
+    "files": 234,
+    "bytes": 1211029,
+    "sha256": "e472c89b83aad33c1457558c8bf1966c400692a700b564c93e0ce5d430c41f4d",
+    "archive": "ReconAI-phase14-baseline.zip",
+    "built_at": "2026-10-16T21:35:41.840853+00:00",
+    "release_type": "Phase 14 validation candidate; not published",
+    "base_release": "1.0.1"
+  },
+  "checks": [
+    {
+      "name": "create-venv",
+      "exit_code": 0
+    },
+    {
+      "name": "install-production",
+      "exit_code": 0
+    },
+    {
+      "name": "pip-check",
+      "exit_code": 0
+    },
+    {
+      "name": "installed-packages",
+      "exit_code": 0
+    }
+  ]
+}

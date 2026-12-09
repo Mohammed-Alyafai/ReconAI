@@ -1,0 +1,18 @@
+/* Global destinations in the rail; selected-assessment sections in the work area. */
+html[data-ui-theme="reconai"] .workspace-utilities { margin:0; padding:0; border:0; gap:4px; }
+.global-nav-symbol { display:inline-flex; width:18px; justify-content:center; font-size:18px; flex-shrink:0; }
+.global-settings { display:flex; align-items:center; gap:12px; min-height:42px; padding:10px 12px; color:var(--rc-text-secondary); font-size:13px; text-decoration:none; border-radius:var(--rc-radius-control); }
+.global-settings:hover { color:var(--rc-text); background:var(--rc-surface-raised); }
+.assessment-navigation { flex-shrink:0; padding:14px 24px 10px; background:var(--rc-surface); border-bottom:1px solid var(--rc-divider); }
+.assessment-nav-label { display:block; margin-bottom:8px; font-size:9px; letter-spacing:.1em; color:var(--rc-text-secondary); }
+.assessment-sections { display:flex; gap:6px; overflow-x:auto; padding:4px; margin:-4px; }
+.assessment-sections button { display:inline-flex; align-items:center; gap:8px; flex-shrink:0; min-height:38px; padding:8px 12px; font-size:12px; color:var(--rc-text-secondary); background:transparent; border:1px solid transparent; border-radius:var(--rc-radius-control); }
+.assessment-sections button:hover { color:var(--rc-text); background:var(--rc-surface-raised); }
+.assessment-sections button[aria-pressed="true"] { color:var(--rc-text); background:var(--rc-surface-raised); border-color:var(--rc-control-border); }
+.assessment-sections .nav-icon { width:15px; height:15px; }
+.assessment-sections #nav-ai-status { display:none; }
+html[data-ui-theme="reconai"] .assessment-sections button:disabled { color:var(--rc-text-secondary); opacity:1; }
+@media(max-width:950px) {
+  .assessment-navigation { padding:10px 12px; }
+  html[data-ui-theme="reconai"] body[data-shell-ready] .workspace-utilities { border-top:0; margin:0; padding:0; }
+}

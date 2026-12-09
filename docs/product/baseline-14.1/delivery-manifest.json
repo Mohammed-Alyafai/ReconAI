@@ -1,0 +1,31 @@
+{
+  "scope": "Phase 14 delivered documentation and retained evidence, excluding this manifest itself; runtime source unchanged.",
+  "sha256": {
+    "docs/product/ARCHITECTURE_AND_DOCUMENT_INDEX.md": "1d06953f29b1f3fa129e2d0ffe12754ff5d127f3fc9fb15390901519e2e1773a",
+    "docs/product/BASELINE_DEFECTS.md": "c2e6b17d8d17465f3a3f27aa3f1125dcc4079bc255be459c33a5a472a7a0bfb8",
+    "docs/product/CLAIMS_AND_EVIDENCE.md": "7aa1a76290a86aa8bae345758ba51947320e5b46d7743fec811621309a5aa078",
+    "docs/product/PHASE14_ACCEPTANCE.md": "f1ed9643be2bd4a98dad5cabe58bd7d3cef30dad7ac83e2bac92848c245bb92e",
+    "docs/product/PRODUCT_BRIEF.md": "d38c3b72efbb9199025ca8368353002079885608219e3a025cc396cfbd7fc082",
+    "PRODUCT_READINESS_PLAN.md": "8f72071d97087997e0c80b12292b691ad34d22284b254e8e36a4a6ef3b58174f",
+    "README.md": "90131c0af6861814be661d00d37b49b152822eb8341afa3d0d155032bb714392",
+    "docs/product/baseline-14.1/backend.log": "e113b15dac8bdbb7f081546957f03301a78efa2dca3cc376cdf90817b90d4b8d",
+    "docs/product/baseline-14.1/baseline_step14_1.py": "a0988632e5f67bb36068d81416da1e542b789f83970e909882cd7885eb75032d",
+    "docs/product/baseline-14.1/browser.log": "cbc50db7f84f437292263cfb4c4054aac1f0f3ca5dffe3d353a0a44965be46bd",
+    "docs/product/baseline-14.1/development-packages.log": "c800191d1ccb220cca6bbc40b5edbd5596d5c1747513de5f19706e41ede05116",
+    "docs/product/baseline-14.1/install-production.log": "34ba9055d8e8070795e4549aa5305cec135e5e9ddfa99740fda6ca1905649c0c",
+    "docs/product/baseline-14.1/installation-results.json": "ea4781cbe223727e5f7bd32f6de09ff4b6cadb7a4c82b116f09d649433e9e323",
+    "docs/product/baseline-14.1/installed-packages.log": "c14deeae96e3a1b36dd7d63956e217bdf054268757308d5dc2129b2b10f6a966",
+    "docs/product/baseline-14.1/javascript.log": "26e4c554cb2ec87736a144e83e4269e1846a983ccf170de92871bfadccbab98a",
+    "docs/product/baseline-14.1/lint.log": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+    "docs/product/baseline-14.1/phase14_install.py": "50fdf6f5e218da88a8bf10895ce44e3256dcd29245f059c0fd7260491d7aa13f",
+    "docs/product/baseline-14.1/phase14_recovery.py": "59bae3aa7f5284be9914e82d444b35d6740475056c15e5f5a167e17a284d27ce",
+    "docs/product/baseline-14.1/phase14_smoke.py": "b6d906b0c759bc607483daa695d999ca28a82f6828af310d3cbab0b534dd54a0",
+    "docs/product/baseline-14.1/pip-check.log": "672aec65a45bed50e70229c70934a7eebf0462595c459b83023027645d57cccf",
+    "docs/product/baseline-14.1/ReconAI-phase14-baseline-release.json": "7c4fb42408a5e6ac12343ac27099cdea45c292c9c281d72d4a77be15e836e90f",
+    "docs/product/baseline-14.1/ReconAI-phase14-baseline.zip.sha256": "48c88eb838eb69051b1cb7e666ce52739effbbfe8a5f72d91121ab55590ad950",
+    "docs/product/baseline-14.1/recovery-results.json": "23d931a6cccc0d1166787a0645a0751d55bba6cc159872be7b34db25290baa8a",
+    "docs/product/baseline-14.1/results.json": "0852df616867a1da3ad228920f09a4f4351e57f74e255804dc95da746725fe72",
+    "docs/product/baseline-14.1/smoke-results.json": "5efea98f9c1453af0cbc11471fe4176d42e7c49c47e6665a2157a75def4451bb",
+    "docs/product/baseline-14.1/source-manifest.json": "cc2071422163ea8886f25e1574e81e0f448248cd064716420f959d49dbdc9628"
+  }
+}

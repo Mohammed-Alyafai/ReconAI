@@ -16,6 +16,7 @@ import sys
 
 from reconai.core import database
 from reconai.core.config import CONFIG
+from reconai.core.models import Severity as _Severity
 from reconai.core.orchestrator import run_scan
 
 # ANSI colours, disabled when not a TTY.
@@ -28,10 +29,17 @@ _SEVERITY_COLOUR = {
     "low": "36", "info": "90",
 }
 
-# Stored severities are strings; rebuilding a Finding needs the enum.
-from reconai.core.models import Severity as _Severity
-
 _SEVERITY_ORDER = {s.value: s for s in _Severity}
+
+
+def _host_limit(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("host limit must be a whole number") from exc
+    if not 1 <= parsed <= 100:
+        raise argparse.ArgumentTypeError("host limit must be between 1 and 100")
+    return parsed
 
 
 def _print_finding(f: dict, index: int | None = None) -> None:
@@ -58,10 +66,11 @@ async def _cmd_scan(args: argparse.Namespace) -> int:
         label = stages.get(stage, stage)
         print(f"  {_c('->', '36')} {_c(label, '1')} {detail}", file=sys.stderr)
 
-    print(f"{_c('ReconAI', '1;36')} scanning {args.domain}")
-    if CONFIG.authorization_ref:
-        print(f"  authorisation: {CONFIG.authorization_ref}")
-    print()
+    if not args.json:
+        print(f"{_c('ReconAI', '1;36')} scanning {args.domain}")
+        if CONFIG.authorization_ref:
+            print("  authorisation: configured (target-scoped)")
+        print()
 
     try:
         result = await run_scan(
@@ -79,8 +88,16 @@ async def _cmd_scan(args: argparse.Namespace) -> int:
     result.scan_id = database.save_scan(result, CONFIG.authorization_ref)
     risk = database.compute_risk_score(result)
 
+    # Keep stdout valid JSON for shell pipelines and automation. Progress is
+    # already routed to stderr by on_progress.
+    if args.json:
+        print(json.dumps(result.model_dump(), indent=2, default=str))
+        return 0
+
     print()
-    print(_c(f"Scan #{result.scan_id} complete in {result.duration_seconds}s", "1;32"))
+    status_label = "complete" if result.status == "COMPLETED" else "partial"
+    status_colour = "1;32" if status_label == "complete" else "1;33"
+    print(_c(f"Scan #{result.scan_id} {status_label} in {result.duration_seconds}s", status_colour))
     print(f"  hosts       {len(result.assets)}")
     print(f"  open ports  {len(result.ports)}")
     print(f"  findings    {len(result.findings)}")
@@ -109,8 +126,6 @@ async def _cmd_scan(args: argparse.Namespace) -> int:
 
     print()
     print(_c(f"Risk score {risk}/100", "1;33"))
-    if args.json:
-        print(json.dumps(result.model_dump(), indent=2, default=str))
     return 0
 
 
@@ -154,17 +169,20 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         print(delta["error"], file=sys.stderr)
         return 1
     print(f"{_c('Change between', '1')} scan #{delta['old_scan_id']} and #{delta['new_scan_id']} — {delta['domain']}")
-    print(f"  risk score  {delta['risk_score_delta']:+d}")
+    risk_delta = delta["risk_score_delta"]
+    print(f"  risk score  {risk_delta:+d}" if risk_delta is not None else "  risk score  not comparable (different engine versions)")
     print(f"  assets      {delta['asset_count']['old']} -> {delta['asset_count']['new']}")
     print(f"  new assets  {len(delta['new_assets'])}")
     for asset in delta["new_assets"]:
         print(f"    + {asset}")
-    print(f"  removed     {len(delta['removed_assets'])}")
+    print(f"  no longer observed  {len(delta['removed_assets'])} (not proof of removal)")
     for asset in delta["removed_assets"]:
         print(f"    - {asset}")
     print(f"  new findings    {len(delta['new_findings'])}")
     print(f"  resolved        {len(delta['resolved_findings'])}")
+    print(f"  unknown         {len(delta.get('unknown_findings', []))} (not proven resolved)")
     print(f"  still present   {delta['persistent_findings']}")
+    print(f"  comparison confidence  {delta['comparability']['state']}")
     return 0
 
 
@@ -176,7 +194,7 @@ def _cmd_ai_status(args: argparse.Namespace) -> int:
     if not status.get("provider"):
         print(_c("No AI provider configured.", "1;31"))
         print(f"  {status.get('reason', '')}")
-        print("\n  Set AI_PROVIDER=ollama or AI_PROVIDER=deepseek in .env")
+        print("\n  Set AI_PROVIDER=ollama or AI_PROVIDER=deepseek or AI_PROVIDER=nvidia or AI_PROVIDER=nvidia_mistral in .env")
         return 1
     colour = "1;32" if status["usable"] else "1;33"
     print(f"{_c('AI provider', '1')}  {status['provider']}")
@@ -193,10 +211,6 @@ def _cmd_ai_analyse(args: argparse.Namespace) -> int:
     import json as _json
 
     from reconai.ai.analysis import generate_analysis
-    from reconai.core.analyzer import build_findings
-    from reconai.core.models import (
-        Asset, EmailSecurity, Finding, PortFinding, ScanResult, TLSFinding,
-    )
 
     database.init_db()
     record = database.get_scan(args.scan_id)
@@ -204,31 +218,26 @@ def _cmd_ai_analyse(args: argparse.Namespace) -> int:
         print(f"Scan {args.scan_id} not found.", file=sys.stderr)
         return 1
 
-    # Rebuild the ScanResult from the stored rows.
-    result = ScanResult(domain=record["domain"], started_at=record["started_at"])
-    for row in record["assets"]:
-        result.assets.append(Asset(
-            hostname=row["hostname"], source=row.get("source") or "unknown",
-            is_live=bool(row.get("is_live")), http_status=row.get("http_status"),
-            title=row.get("title"), server=row.get("server"),
-        ))
-    for row in record["findings"]:
-        result.findings.append(Finding(
-            category=row["category"], title=row["title"],
-            severity=_SEVERITY_ORDER.get(row["severity"], row["severity"]),
-            description=row.get("description") or "", hostname=row.get("hostname"),
-            port=row.get("port"), cve_id=row.get("cve_id"),
-            cvss_score=row.get("cvss_score"), is_kev=bool(row.get("is_kev")),
-            mitre_technique=row.get("mitre_technique"),
-            remediation=row.get("remediation"),
-        ))
+    # Load saved Phase 6–8 snapshots; AI must not rebuild deterministic history.
+    result = database.load_result(args.scan_id)
+    if result is None:
+        print(f"Scan {args.scan_id} not found.", file=sys.stderr)
+        return 1
 
-    print(f"{_c('AI analysis', '1')} for scan #{args.scan_id} ({record['domain']})")
-    outcome = generate_analysis(result)
+    if not args.json:
+        print(f"{_c('AI analysis', '1')} for scan #{args.scan_id} ({record['domain']})")
+    baseline_id = getattr(args, 'baseline', None)
+    try:
+        outcome = (generate_analysis(result) if baseline_id is None else
+                   generate_analysis(result, baseline_scan_id=baseline_id))
+    except (ValueError, LookupError) as exc:
+        print(f"AI analysis refused: {exc}", file=sys.stderr)
+        return 1
+    saved = database.save_ai_outcome(args.scan_id, outcome.as_dict())
     analysis = outcome.analysis
 
     if args.json:
-        print(_json.dumps(outcome.as_dict(), indent=2, default=str))
+        print(_json.dumps(saved, indent=2, default=str))
         return 0
 
     print(f"  source       {outcome.source}"
@@ -255,7 +264,7 @@ def _cmd_ai_analyse(args: argparse.Namespace) -> int:
     if analysis.remediation_plan:
         print()
         print(_c("Remediation plan", "1"))
-        for item in sorted(analysis.remediation_plan, key=lambda i: i.priority):
+        for item in analysis.remediation_plan:
             breaks = f"  [{item.breaks_path}]" if item.breaks_path else ""
             print(f"  P{item.priority}  {item.finding_title[:74]}{breaks}")
             print(f"      {item.action[:150]}")
@@ -268,8 +277,58 @@ def _cmd_ai_analyse(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_report(args):
+    from pathlib import Path
+    import sqlite3
+    from reconai.reports.snapshot import Options, capture, filename
+    from reconai.reports.pdf import render
+    try:
+        bundle=capture(args.scan_id,Options(report_type=args.type,classification=args.classification,
+            include_ai=args.ai_revision is not None,ai_revision=args.ai_revision,
+            include_history=args.baseline is not None,baseline_id=args.baseline))
+        output=Path(args.output or filename(bundle))
+        data=render(bundle)
+        with output.open('xb') as stream:
+            stream.write(data)
+        print(f'Report written: {output.resolve()}')
+        return 0
+    except (ValueError,LookupError,OSError) as error:
+        print(str(error),file=sys.stderr)
+        return 1
+    except sqlite3.Error:
+        print('Unable to read the saved assessment database. Initialize the application with its normal startup procedure before exporting reports.',file=sys.stderr)
+        return 1
+
+
+def _cmd_ai_run(args):
+    """Operator-controlled durable execution; web authentication is unaffected."""
+    import json
+    from reconai.ai.workflow import persistence
+    database.init_db()
+    try:
+        if args.status:
+            print(json.dumps(persistence.status(args.status), indent=2))
+            return 0
+        if args.resume:
+            run_id = args.resume
+            if args.scan_id is not None or args.baseline is not None or args.review_evidence:
+                raise ValueError("Resume uses the original scan, baseline and review mode; omit those arguments")
+        else:
+            if args.scan_id is None:
+                raise ValueError("Provide a saved scan ID or --resume RUN_ID")
+            run_id = persistence.create(args.scan_id, baseline_id=args.baseline, review_evidence=args.review_evidence)
+        print(f"Durable AI run: {run_id}", file=sys.stderr, flush=True)
+        print(json.dumps(persistence.execute(run_id), indent=2))
+        return 0
+    except (ValueError, LookupError, RuntimeError) as exc:
+        print(f"Durable AI refused: {exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="reconai", description="ReconAI attack-surface scanner")
+    from reconai.version import __version__
+    parser.add_argument("--version", action="version", version=f"ReconAI {__version__}")
     parser.add_argument("--verbose", action="store_true", help="debug logging")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -277,8 +336,8 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("domain")
     scan.add_argument("--no-bruteforce", action="store_true", help="skip DNS brute-force")
     scan.add_argument("--no-cves", action="store_true", help="skip CVE matching")
-    scan.add_argument("--limit", type=int, help="cap the number of hosts")
-    scan.add_argument("--json", action="store_true", help="also dump raw JSON")
+    scan.add_argument("--limit", type=_host_limit, help="cap the number of hosts (1-100)")
+    scan.add_argument("--json", action="store_true", help="output the scan result as JSON")
     scan.set_defaults(func=_cmd_scan)
 
     history = sub.add_parser("history", help="list past scans")
@@ -295,6 +354,15 @@ def main(argv: list[str] | None = None) -> int:
     diff.add_argument("new_id", type=int)
     diff.set_defaults(func=_cmd_diff)
 
+    report=sub.add_parser('report',help='download a PDF from a saved assessment; no scan or AI generation')
+    report.add_argument('scan_id',type=int)
+    report.add_argument('--type',choices=['executive','technical'],default='executive')
+    report.add_argument('--classification',choices=['CONFIDENTIAL','INTERNAL USE'],default='CONFIDENTIAL')
+    report.add_argument('--ai-revision',type=int)
+    report.add_argument('--baseline',type=int)
+    report.add_argument('--output',help='New PDF path; existing files are never overwritten')
+    report.set_defaults(func=_cmd_report)
+
 
     ai = sub.add_parser("ai", help="AI layer status and analysis")
     ai_sub = ai.add_subparsers(dest="ai_command", required=True)
@@ -305,7 +373,17 @@ def main(argv: list[str] | None = None) -> int:
     ai_analyse = ai_sub.add_parser("analyse", help="run AI analysis on a stored scan")
     ai_analyse.add_argument("scan_id", type=int)
     ai_analyse.add_argument("--json", action="store_true")
+    ai_analyse.add_argument("--baseline", type=int, help="explicit earlier saved scan; requires AI_WORKFLOW=langgraph")
     ai_analyse.set_defaults(func=_cmd_ai_analyse)
+
+    ai_run = ai_sub.add_parser("run", help="explicit durable LangGraph run/recovery (local operator)")
+    ai_run.add_argument("scan_id", type=int, nargs="?")
+    ai_run.add_argument("--baseline", type=int)
+    ai_run.add_argument("--review-evidence", action="store_true", help="bounded read-only review of saved references")
+    action = ai_run.add_mutually_exclusive_group()
+    action.add_argument("--resume", metavar="RUN_ID")
+    action.add_argument("--status", metavar="RUN_ID")
+    ai_run.set_defaults(func=_cmd_ai_run)
 
     args = parser.parse_args(argv)
     logging.basicConfig(

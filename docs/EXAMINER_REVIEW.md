@@ -1,4 +1,10 @@
+> Historical document. Phase definitions and status here are superseded by [RECONAI_ROADMAP.md](RECONAI_ROADMAP.md), frozen on 2026-10-11.
+
 # ReconAI — Examiner's Review & Prioritised Gap List
+
+> **Historical review.** This review covers the Phase 1 state only and predates
+> the evaluation lab, attack graph, AI analysis, web dashboard, and later
+> hardening. Its priorities and claims are not a current project assessment.
 
 Reviewed as a final-year project panel member and as a hostile demo audience.
 Scope of review: `README.md`, `ReconAI_Research_Plan.md`, and the whole

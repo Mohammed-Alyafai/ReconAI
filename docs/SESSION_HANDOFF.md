@@ -1,4 +1,11 @@
+> Historical document. Phase definitions and status here are superseded by [RECONAI_ROADMAP.md](RECONAI_ROADMAP.md), frozen on 2026-10-11.
+
 # ReconAI — Session Handoff
+
+> **Historical snapshot (5 October 2026).** This handoff predates the Flask
+> dashboard, scan queue, AI analysis, evaluation lab, and later engine changes.
+> Its phase table, machine paths, and deferred-issue list are not current. Use
+> the repository root `README.md` for current setup and project status.
 
 **Last updated:** 5 October 2026
 **Project root:** `C:\Users\mooda\Desktop\CLP\ReconAI\`

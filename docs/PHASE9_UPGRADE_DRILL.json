@@ -1,0 +1,49 @@
+{
+  "status": "PASS",
+  "source_modified": false,
+  "source_sha256": "18aad1b1c490bb45a9999b0c277b18ff9c3321399f6b1e8f147919f41aa90478",
+  "backup": "D:\\ReconAI\\backups\\phase9-before-upgrade-3343fb5fe1bb.sqlite3",
+  "upgraded_copy": "D:\\ReconAI\\.test-tmp\\phase9-upgrade-drill-3343fb5fe1bb.sqlite3",
+  "schema_versions": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "preserved_rows": {
+    "scans": 12,
+    "assets": 32,
+    "findings": 56,
+    "technologies": 18,
+    "cve_cache": 3,
+    "jobs": 3,
+    "analysis_outcomes": 7,
+    "scan_observations": 1,
+    "users": 0,
+    "user_sessions": 0,
+    "approved_scopes": 0,
+    "audit_events": 3,
+    "login_limits": 0
+  },
+  "inventory_rows": {
+    "footprint_targets": 4,
+    "footprint_assets": 20,
+    "footprint_memberships": 20,
+    "footprint_observations": 43,
+    "footprint_relationships": 22,
+    "footprint_evidence": 83,
+    "footprint_events": 61,
+    "exposure_services": 2,
+    "vulnerability_intelligence": 0,
+    "intelligence_assessments": 0,
+    "intelligence_cache": 0
+  },
+  "integrity_check": "ok",
+  "foreign_key_check": [],
+  "repeat_initialization": "PASS"
+}

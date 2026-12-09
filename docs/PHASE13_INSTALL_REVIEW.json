@@ -1,0 +1,32 @@
+{
+  "status": "PASS",
+  "production_only": {
+    "pytest": false,
+    "pypdf": false,
+    "waitress": true,
+    "reportlab": true
+  },
+  "version": "1.0.0",
+  "config_check_no_db_write": true,
+  "init_only": true,
+  "synthetic_demo": true,
+  "actual_waitress_ready_ms": 795.66,
+  "first_local_admin_and_authenticated_reads": true,
+  "anonymous_read_denied": true,
+  "cli_pdf_valid": true,
+  "http_pdfs": [
+    {
+      "type": "executive",
+      "bytes": 54380,
+      "pages": 6
+    },
+    {
+      "type": "technical",
+      "bytes": 72911,
+      "pages": 17
+    }
+  ],
+  "normal_bounded_loop_exit": true,
+  "root": "D:\\ReconAI\\.test-tmp\\phase13-clean-install\\ReconAI-1.0.0",
+  "scope": "Fresh extracted archive + fresh venv, production requirements only; no Node or dev packages needed; offline synthetic acceptance."
+}

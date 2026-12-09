@@ -121,7 +121,6 @@ def test_evaluator_detects_a_missing_planted_weakness(monkeypatch):
     """Break the analyzer: a planted weakness must then show as a miss."""
     from reconai.core import analyzer
 
-    original = analyzer.analyse_technologies
     monkeypatch.setattr(
         analyzer, "analyse_technologies",
         lambda technologies: [],           # suppress every technology finding

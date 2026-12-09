@@ -1,0 +1,65 @@
+/* R6: entry and remaining evidence surfaces. */
+html[data-ui-theme="reconai"] .auth-body { --rc-canvas:#f5f4ef; --rc-text:#203a32; --rc-text-secondary:#58665e; --rc-surface:#fff; --rc-divider:#dce1d7; --rc-control-border:#7a897d; --rc-action:#254b3d; --rc-action-ink:#fff; --rc-action-hover:#1b4933; --ink:#203a32; --muted:#58665e; --accent:#295e45; --line:#dce1d7; color-scheme:light; background:#f5f4ef; }
+html[data-ui-theme="reconai"] .auth-layout { max-width:none; min-height:100svh; padding:0; gap:0; grid-template-columns:1.2fr 1fr; align-items:stretch; }
+html[data-ui-theme="reconai"] .auth-story { background:#18372b; color:#f0f3e9; min-height:100svh; padding:44px clamp(28px,5vw,84px); justify-content:space-between; }
+html[data-ui-theme="reconai"] .auth-story .wordmark { margin:0; color:#dceba3; }
+html[data-ui-theme="reconai"] .auth-story .wordmark span { color:#edf3e4; }
+.entry-introduction { padding:60px 0; }
+html[data-ui-theme="reconai"] .auth-story .overline { color:#c9d9bc; margin:0 0 24px; }
+html[data-ui-theme="reconai"] .auth-story h1 { color:#f5f6ed; font-size:clamp(42px,5vw,76px); letter-spacing:-.05em; font-weight:600; line-height:1.07; margin:0 0 28px; }
+html[data-ui-theme="reconai"] .auth-story h1 em { color:#dceba3; font-style:normal; }
+html[data-ui-theme="reconai"] .auth-story p { color:#c9d9c8; max-width:46ch; font-size:16px; line-height:1.75; }
+.entry-evidence-flow { display:grid; margin-top:36px; }
+.entry-evidence-flow>span { display:grid; grid-template-columns:140px 1fr; align-items:center; padding:16px 0; border-top:1px solid #42604c; }
+html[data-ui-theme="reconai"] .entry-evidence-flow small { color:#b6caae; font:10px var(--rc-mono); }
+.entry-evidence-flow b { font-size:14px; color:#edf3e4; font-weight:400; }
+html[data-ui-theme="reconai"] .auth-story .story-rule { margin:0; color:#b6caae; border-color:#42604c; gap:18px; }
+html[data-ui-theme="reconai"] .auth-card { align-self:center; justify-self:center; margin:56px 0; width:calc(100% - 80px); max-width:460px; padding:36px; background:#fff; border:1px solid #dce1d7; border-radius:18px; box-shadow:0 16px 48px #203a3208; }
+html[data-ui-theme="reconai"] .auth-card .overline { color:#486553; }
+html[data-ui-theme="reconai"] .auth-card h2 { font-size:32px; letter-spacing:-.035em; color:#203a32; }
+html[data-ui-theme="reconai"] .auth-card label { color:#405b49; }
+html[data-ui-theme="reconai"] .auth-card .primary { min-height:48px; }
+html[data-ui-theme="reconai"] .auth-card .message.error { background:#fff0ed; color:#a62d3c; border-color:#a62d3c; }
+html[data-ui-theme="reconai"] .auth-card :is(small,.fine-print) { color:#58665e; }
+@media(max-width:850px) {
+ html[data-ui-theme="reconai"] .auth-layout { grid-template-columns:1fr; }
+ html[data-ui-theme="reconai"] .auth-story { min-height:0; padding:28px; }
+ .auth-story .entry-introduction { display:none; }
+ html[data-ui-theme="reconai"] .auth-story h1 { font-size:44px; }
+ .entry-evidence-flow { display:none; }
+ html[data-ui-theme="reconai"] .auth-story .story-rule { font-size:9px; }
+ html[data-ui-theme="reconai"] .auth-card { width:calc(100% - 32px); margin:24px 0 40px; padding:24px; }
+}
+
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content :is(.record-list>article,.footprint-asset) { background:#fff; border:1px solid #dce1d7; border-radius:12px; padding:24px; margin:16px 0; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content :is(h2,h3,dd,b) { color:#203a32; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content :is(p,small,label,dt) { color:#58665e; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content :is(input,select,textarea) { background:#fff; color:#203a32; border-color:#7a897d; min-height:42px; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content button { background:#edf3e4; color:#254b3d; border-color:#9aa98e; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content pre { background:#edf1e7; color:#203a32; border-color:#dce1d7; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content :is(.assessment-note,.footprint-review,.record-summary) { background:#eef3e8; color:#405b49; border-color:#9bad90; border-radius:8px; padding:16px; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content :is(.state-chip,.review-state,.attribution-badge) { background:#edf3e4; color:#405b49; border-color:#9aa98e; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content .state-chip:is([data-state="ERROR"],[data-state="FAILED"]) { background:#fff0ed; color:#a62d3c; border-color:#c28a8a; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content .path-relevance { color:#405b49; }
+html[data-ui-theme="reconai"] body[data-section="overview"] .journey-empty { background:#fff; color:#203a32; border:1px solid #dce1d7; border-radius:16px; padding:28px; }
+html[data-ui-theme="reconai"] body[data-section="overview"] .journey-empty :is(p,b,h1) { color:#203a32; }
+html[data-ui-theme="reconai"] body[data-section="overview"] .journey-steps li { background:#eef3e8; border-color:#dce1d7; }
+html[data-ui-theme="reconai"] body[data-section="overview"] .journey-empty :is(button,a) { color:#295e45; background:#edf3e4; border-color:#9aa98e; }
+@media(max-width:650px) { html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content :is(.record-list>article,.footprint-asset) { padding:18px; } }
+
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content .coverage-record { background:#fff; border:1px solid #dce1d7; border-radius:10px; padding:18px; margin-top:20px; }
+html[data-ui-theme="reconai"] body:is([data-section="footprint"],[data-section="services"],[data-section="vulnerabilities"]) #dashboard-content :is(.coverage-record summary,.view-filters>span) { color:#405b49; }
+
+/* Consistent reading rhythm across retained assessment detail pages. */
+html[data-ui-theme="reconai"] #dashboard-content .view-heading { margin-bottom:28px; }
+html[data-ui-theme="reconai"] #dashboard-content .view-heading p { max-width:72ch; line-height:1.65; }
+html[data-ui-theme="reconai"] #dashboard-content :is(.assessment-note,.empty-state,.load-error) { line-height:1.65; overflow-wrap:anywhere; }
+html[data-ui-theme="reconai"] #dashboard-content :is(.fact-grid,.record-summary,.history-periods) { gap:16px; }
+html[data-ui-theme="reconai"] #dashboard-content :is(.fact-grid dd,.record-summary dd) { overflow-wrap:anywhere; }
+html[data-ui-theme="reconai"] #dashboard-content details>summary { cursor:pointer; padding-block:10px; }
+html[data-ui-theme="reconai"] #dashboard-content pre { max-width:100%; overflow:auto; }
+html[data-ui-theme="reconai"] #dashboard-content .history-timeline li>a { display:inline-flex; align-items:center; min-height:36px; margin-right:14px; color:#295e45; text-underline-offset:3px; }
+@media(max-width:650px) {
+ html[data-ui-theme="reconai"] #dashboard-content .timeline-library-heading { align-items:stretch; flex-direction:column; }
+ html[data-ui-theme="reconai"] #dashboard-content .history-periods { flex-wrap:wrap; }
+}

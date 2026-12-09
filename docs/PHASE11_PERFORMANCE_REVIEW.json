@@ -1,0 +1,29 @@
+{
+  "method": "Single local offline synthetic SQLite run, warm process; 25 names plus root per assessment. No capacity certification.",
+  "results": [
+    {
+      "assessments": 5,
+      "observed_assets_per_assessment": 26,
+      "timeline_ms": 52.12,
+      "comparison_ms": 20.54,
+      "timeline_bytes": 15035,
+      "comparison_bytes": 87073
+    },
+    {
+      "assessments": 20,
+      "observed_assets_per_assessment": 26,
+      "timeline_ms": 258.56,
+      "comparison_ms": 23.95,
+      "timeline_bytes": 60359,
+      "comparison_bytes": 87129
+    },
+    {
+      "assessments": 50,
+      "observed_assets_per_assessment": 26,
+      "timeline_ms": 1002.6,
+      "comparison_ms": 39.88,
+      "timeline_bytes": 151019,
+      "comparison_bytes": 87129
+    }
+  ]
+}

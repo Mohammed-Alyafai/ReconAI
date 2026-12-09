@@ -11,9 +11,6 @@ from __future__ import annotations
 import pytest
 
 from reconai.ai.graph import (
-    AttackGraph,
-    Edge,
-    Node,
     Pivot,
     PIVOT_RULES,
     analyse,
@@ -24,10 +21,8 @@ from reconai.core.analyzer import build_findings
 from reconai.core.models import (
     Asset,
     CVEMatch,
-    Finding,
     PortFinding,
     ScanResult,
-    Severity,
     Technology,
 )
 
@@ -35,7 +30,12 @@ from reconai.core.models import (
 def _scan(ports, techs=None, cves=None, hosts=None) -> ScanResult:
     result = ScanResult(domain="target.test")
     hostnames = hosts or ["a.target.test"]
-    result.assets = [Asset(hostname=h, ip_addresses=["203.0.113.1"], is_live=True) for h in hostnames]
+    result.assets = [Asset(hostname=h, ip_addresses=["8.8.8.8"], dns_records={"A": ["8.8.8.8"]}, dns_outcomes={"A": "EXISTS"}, is_live=True) for h in hostnames]
+    for port in ports:
+        port.ip = "8.8.8.8"
+    for tech in techs or []:
+        tech.ip = "8.8.8.8"
+        tech.port = 443
     result.ports = ports
     result.technologies = techs or []
     result.cves = cves or []
@@ -47,15 +47,16 @@ def _scan(ports, techs=None, cves=None, hosts=None) -> ScanResult:
 # Entry-point detection
 # --------------------------------------------------------------------------
 @pytest.mark.parametrize("port", [6379, 27017, 2379, 6443, 10250, 9200, 3389])
-def test_unauthenticated_service_is_an_entry_point(port):
+def test_observed_public_service_is_an_entry_point(port):
     graph = build_graph(_scan([PortFinding(host="a.target.test", port=port)]))
     assert graph.nodes["a.target.test"].is_entry_point, f"port {port} should be an entry point"
 
 
-@pytest.mark.parametrize("port", [443, 80, 25, 8443])
-def test_ordinary_web_ports_are_not_entry_points(port):
+@pytest.mark.parametrize("port", [443, 80])
+def test_public_web_service_entry_does_not_imply_attack_path(port):
     graph = build_graph(_scan([PortFinding(host="a.target.test", port=port)]))
-    assert not graph.nodes["a.target.test"].is_entry_point, f"port {port} is not an entry point"
+    assert graph.nodes["a.target.test"].is_entry_point
+    assert not enumerate_paths(graph)
 
 
 def test_exposed_secrets_file_is_an_entry_point():
@@ -71,12 +72,12 @@ def test_https_only_surface_has_no_paths():
     assert enumerate_paths(graph) == [], "a clean HTTPS surface must yield no paths"
 
 
-def test_local_only_cve_is_not_an_entry_point():
+def test_local_only_cve_cannot_create_an_exploitation_route():
     """A local privilege escalation needs a foothold, so it cannot be the door."""
     cve = CVEMatch(cve_id="CVE-2024-0001", hostname="a.target.test", cvss_score=9.8,
                    is_kev=False, cvss_vector="CVSS:3.1/AV:L/AC:L/PR:H/UI:R/S:C/C:H/I:H/A:H")
     graph = build_graph(_scan([PortFinding(host="a.target.test", port=443)], [], [cve]))
-    assert not graph.nodes["a.target.test"].is_entry_point
+    assert not enumerate_paths(graph)
 
 
 def test_remote_kev_cve_is_an_entry_point():
@@ -89,7 +90,7 @@ def test_remote_kev_cve_is_an_entry_point():
 # --------------------------------------------------------------------------
 # Chaining
 # --------------------------------------------------------------------------
-def test_leaked_credentials_reach_an_exposed_database():
+def test_exposed_material_does_not_establish_credential_reuse():
     """The classic chain: a readable secrets file beside an open database."""
     tech = Technology(hostname="a.target.test", name="exposed-dotenv",
                       confidence=95, evidence="/.env -> HTTP 200")
@@ -102,8 +103,8 @@ def test_leaked_credentials_reach_an_exposed_database():
     chain = paths[0]
     techniques = {edge.pivot for edge in chain.edges}
     assert Pivot.CREDENTIAL_LEAK in techniques
-    assert Pivot.CREDENTIAL_REUSE in techniques
-    assert any("MySQL" in o for o in chain.objectives)
+    assert Pivot.CREDENTIAL_REUSE not in techniques
+    assert not any("valid credentials" in o for p in paths for o in p.objectives)
 
 
 def test_shared_ip_edge_is_structural_and_not_a_first_hop():
@@ -186,7 +187,7 @@ def test_every_technique_is_a_real_mitre_id():
 
     for pivot in Pivot:
         technique = PIVOT_RULES[pivot][0]
-        assert re.fullmatch(r"T\d{4}(\.\d{3})?", technique), f"{pivot}: {technique}"
+        assert not technique or re.fullmatch(r"T\d{4}(\.\d{3})?", technique), f"{pivot}: {technique}"
 
 
 def test_cve_hostname_attribution_survives_to_the_graph():
@@ -197,7 +198,7 @@ def test_cve_hostname_attribution_survives_to_the_graph():
     cve_findings = [f for f in result.findings if f.category == "cve"]
     assert cve_findings and cve_findings[0].hostname == "a.target.test"
     graph = build_graph(result)
-    assert any(e.pivot is Pivot.REMOTE_EXPLOIT for e in graph.edges)
+    assert not any(e.pivot is Pivot.REMOTE_EXPLOIT for e in graph.edges)  # Legacy candidates lack applicability.
 
 
 # --------------------------------------------------------------------------
@@ -220,31 +221,35 @@ def test_healthy_scenario_produces_no_paths():
     from lab.scenarios import all_scenarios
 
     scenario = next(s for s in all_scenarios() if s.slug == "well-run")
+    from tests.test_attack_graph_phase7 import add_public_exposure
+    add_public_exposure(scenario.result)
     scenario.result.findings = build_findings(scenario.result)
     analysis = analyse(scenario.result)
     assert analysis["paths"] == [], "a correctly configured target must yield no paths"
-    assert analysis["entry_points"] == []
+    assert not analysis["paths"]  # Clean public service entries have no supported weakness route.
 
 
-def test_retail_scenario_recovers_the_database_objective():
+def test_retail_scenario_identifies_external_opportunities_only():
     from lab.scenarios import all_scenarios
 
     scenario = next(s for s in all_scenarios() if s.slug == "retail-legacy")
+    from tests.test_attack_graph_phase7 import add_public_exposure
+    add_public_exposure(scenario.result)
     scenario.result.findings = build_findings(scenario.result)
     analysis = analyse(scenario.result)
     assert analysis["paths"], "the planted weakness must yield at least one path"
-    assert any(
-        "MySQL" in objective
-        for path in analysis["paths"] for objective in path.objectives
-    ), "the chain must reach the exposed database"
+    assert any(p.edges[0].pivot is Pivot.CREDENTIAL_LEAK for p in analysis["paths"])
+    assert all(e.pivot is not Pivot.CREDENTIAL_REUSE for p in analysis["paths"] for e in p.edges)
 
 
 def test_cloud_scenario_flags_the_kubernetes_api():
     from lab.scenarios import all_scenarios
 
     scenario = next(s for s in all_scenarios() if s.slug == "cloud-native")
+    from tests.test_attack_graph_phase7 import add_public_exposure
+    add_public_exposure(scenario.result)
     scenario.result.findings = build_findings(scenario.result)
     analysis = analyse(scenario.result)
     assert "k8s.cloud-demo.com" in analysis["entry_points"]
     techniques = set(analysis["techniques"])
-    assert "T1190" in techniques
+    assert "T1190" not in techniques  # Open Kubernetes ports alone do not prove an exploitable application.

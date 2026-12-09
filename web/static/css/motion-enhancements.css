@@ -1,0 +1,22 @@
+/* Optional motion: static reading surfaces, responsive interaction feedback. */
+@keyframes reconai-arrive { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@media(prefers-reduced-motion:no-preference) {
+ html[data-ui-theme="reconai"] :is(.auth-story .wordmark,.entry-introduction,.auth-card,.governance-main>.page-heading,.governance-main>.team-work>.team-heading) { animation:reconai-arrive 420ms cubic-bezier(.2,.7,.2,1) both; }
+ html[data-ui-theme="reconai"] .entry-introduction { animation-delay:60ms; }
+ html[data-ui-theme="reconai"] .auth-card { animation-delay:100ms; }
+ html[data-ui-theme="reconai"] :is(.dashboard-next-actions button,.decision-grid>section,.finding-row,.team-card,[data-report-audience]) { transition:box-shadow 180ms ease,border-color 180ms ease,background-color 180ms ease; }
+ html[data-ui-theme="reconai"] :is(input,select,textarea) { transition:border-color 160ms ease,box-shadow 160ms ease; }
+ html[data-ui-theme="reconai"] :is(.primary,#btn-start-scan,#report-download,.auth-card button) { transition:transform 140ms ease,background-color 140ms ease,box-shadow 140ms ease; }
+ html[data-ui-theme="reconai"] :is(.primary,#btn-start-scan,#report-download,.auth-card button):active:not(:disabled) { transform:translateY(1px); }
+}
+@media(hover:hover) and (pointer:fine) {
+ html[data-ui-theme="reconai"] :is(.dashboard-next-actions button,.decision-grid>section,.finding-row,.team-card,[data-report-audience]):hover { box-shadow:0 8px 24px #203a3212; border-color:#78946d; }
+ html[data-ui-theme="reconai"] .auth-card .primary:hover { box-shadow:0 6px 18px #203a3222; }
+}
+html[data-ui-theme="reconai"] :is(input,select,textarea):focus-visible { box-shadow:0 0 0 3px #78946d26; }
+html[data-ui-theme="reconai"] .provider-studio[data-provider-mode="local"] .provider-emblem { box-shadow:0 0 0 5px #dceba309; }
+html[data-ui-theme="reconai"] .provider-studio[data-provider-mode="cloud"] .provider-emblem { box-shadow:0 0 0 5px #d4eafa12; }
+@media(prefers-reduced-motion:reduce) {
+ html[data-ui-theme="reconai"] :is(.auth-story .wordmark,.entry-introduction,.auth-card,.governance-main>.page-heading,.governance-main>.team-work>.team-heading) { animation:none; transform:none; }
+ html[data-ui-theme="reconai"] :is(button,a,summary,input,select,textarea,.dashboard-next-actions button,.decision-grid>section,.finding-row,.team-card,[data-report-audience]) { transition:none!important; }
+}

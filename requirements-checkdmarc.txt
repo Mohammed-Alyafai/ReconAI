@@ -1,0 +1,2 @@
+# Install in .venv/checkdmarc using this environment's pip.
+checkdmarc==6.0.4

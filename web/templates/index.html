@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en" data-ui-theme="reconai">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c111b">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>ReconAI | Attack Surface</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23080b14%22/><text x=%2217%22 y=%2246%22 font-size=%2244%22 font-family=%22Arial%22 font-weight=%22700%22 fill=%22%235dc9b0%22>R</text></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_version) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/investigation.css', v=asset_version) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/workspace.css', v=asset_version) }}">
+{% include '_foundations.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/shell.css', v='navigation-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navigation.css', v='navigation-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/scan-workspace.css', v='workspace-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/findings.css', v='findings-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-investigation.css', v='ai-investigation-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/attack-paths.css', v='attack-paths-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/map-workspace.css', v='map-workspace-1') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/domain-workspace.css', v=asset_version) }}"></head>
+<body data-user-role="{{ g.identity.role if g.identity else 'admin' }}">
+  <a class="skip-workspace" href="#dashboard-content">Skip to investigation</a>
+  <div id="app" class="command-app">
+    <header id="top-bar" class="command-bar">
+      <button id="shell-nav-toggle" class="shell-menu-button" type="button" aria-controls="shell-navigation" aria-expanded="false" aria-label="Open workspace menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <a class="brand" href="/" aria-label="ReconAI home"><span class="brand-mark">R</span><span class="brand-word">RECON<span>AI</span></span></a>
+      <div class="shell-assessment" aria-label="Selected assessment">
+      <div class="assessment-title"><span class="eyebrow">ASSESSMENT WORKSPACE</span><strong id="dashboard-domain">Select an assessment</strong></div>
+      <span id="dashboard-status" class="status-pill">READY</span>
+      </div>
+      <label class="global-search"><span aria-hidden="true">/</span><input type="search" id="graph-search" placeholder="Search assets, CVEs, AP / RM IDs…" aria-label="Search the investigation" aria-controls="investigation-search-results"><kbd>/</kbd></label><div id="investigation-search-results" class="search-results" aria-label="Investigation search results" hidden></div>
+      <button id="workspace-theme" type="button">Light theme</button><a class="workspace-account-link" href="/account">Settings</a><button id="btn-open-assessments" class="bar-action" aria-controls="sidebar" aria-expanded="false"><span class="action-icon">≡</span><span>Assessments</span><b id="scan-count">0</b></button>
+      <button id="btn-start-scan" class="btn-primary" disabled title="{{ 'Analyst access is required to start scans' if g.identity and g.identity.role == 'viewer' else 'Workspace is loading' }}"><span>+</span> New scan</button>
+
+    </header>
+
+    <main id="viewport-container" aria-label="Attack surface workspace">
+      <nav id="shell-navigation" class="workspace-nav" aria-label="Workspace navigation">
+        <div class="shell-nav-heading"><span class="workspace-nav-title">WORKSPACE</span><button id="shell-nav-close" class="shell-menu-button" type="button" aria-label="Close workspace menu" hidden>×</button></div>
+        <button type="button" disabled data-global="overview" aria-pressed="true"><span class="global-nav-symbol" aria-hidden="true">▦</span>Dashboard</button>
+        <button type="button" id="nav-new-scan" disabled><span class="global-nav-symbol" aria-hidden="true">+</span>New Scan</button>
+        <div class="workspace-utilities" aria-label="Assessment actions"><button disabled type="button" data-utility="history"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v6l4 2"/></svg>Scan History</button><button disabled type="button" data-utility="reports"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5V3ZM14 3v5h5M8 12h8M8 16h8"/></svg>Reports</button></div>
+        <a class="global-settings" href="/account"><span class="global-nav-symbol" aria-hidden="true">⚙</span>Settings</a>
+        <div class="shell-account" aria-label="Workspace account and team">
+          {% if g.identity and g.identity.role == 'admin' %}<a class="shell-account-link" href="/admin">Administration <span aria-hidden="true">↗</span></a>{% endif %}
+
+          <a class="shell-account-link shell-profile" href="/account"><span>Account<strong>{{ g.identity.display_name if g.identity else 'Local workspace' }}</strong></span><small>{{ g.identity.role if g.identity else 'admin' }}</small></a>
+          {% if g.identity %}<form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="shell-signout" type="submit">Sign out</button></form>{% endif %}
+        </div>
+        <div class="workspace-identity"><span class="identity-mark" aria-hidden="true">R</span><div><strong>Attack surface intelligence</strong><small>ReconAI {{ app_version }}</small></div></div><span id="nav-finding-count" class="sr-only">0</span>
+      </nav>
+      <section id="domain-portfolio" aria-label="All scanned domains"></section>
+      <header id="domain-workspace-header" hidden>
+        <div class="domain-title-row"><button id="all-domains" type="button">← All domains</button><div><h1 id="domain-workspace-title">Choose a domain</h1><span id="domain-workspace-status"></span></div><label class="domain-scan-label"><span>Saved scan</span><select id="domain-scan-select" aria-label="Selected domain scan"></select></label></div>
+        <nav class="domain-workspace-tabs" aria-label="Domain workspace"><button data-domain-nav="explorer">Explore</button><button data-domain-nav="findings">Findings</button><button data-domain-nav="changes">Compare</button><button data-domain-nav="reports">Reports</button><details class="domain-more"><summary>More</summary><div><button data-domain-nav="overview">Overview</button><button data-domain-nav="assets">Assets</button><button data-domain-nav="services">Services</button><button data-domain-nav="vulnerabilities">Vulnerabilities</button><button data-domain-nav="ai">AI Analysis</button><button data-domain-nav="paths">Attack Paths</button><button data-domain-nav="fixes">Remediation</button><button data-domain-nav="history">History</button><button data-domain-nav="footprint">Footprint</button>{% if g.identity.role == 'admin' %}<a href="/admin">Administration</a>{% endif %}</div></details><div class="mobile-context-switch"><button data-mobile-panel="map" aria-pressed="true">Map</button><button data-mobile-panel="intelligence" aria-pressed="false">Intelligence</button></div></nav>
+      </header>
+      <header id="map-context-header" aria-label="Map assessment context" hidden></header>
+      <section class="map-workspace" id="workbench" aria-label="Interactive attack surface map">
+        <div id="graph-container">
+          <div class="map-grid" aria-hidden="true"></div>
+          <div class="map-introduction"><span class="eyebrow">INVESTIGATION / RELATIONSHIP MAP</span><h1>Explore the connections.</h1><p>Select a node to inspect its saved evidence.</p></div>
+          <div class="map-toolbar">
+            <div class="map-context"><span class="context-pulse"></span><div><span class="eyebrow">NETWORK MODEL</span><strong id="scan-info">Choose an assessment to explore</strong></div></div>
+            <div class="toolbar-actions">
+              <div class="segmented view-toggle" aria-label="Map dimension"><button id="btn-3d" class="active" aria-pressed="true">3D</button><button id="btn-2d" aria-pressed="false">2D</button></div>
+              
+              <button id="show-domain-paths" type="button" aria-pressed="false">Show attack paths</button><button id="surface-detail-toggle" type="button" aria-pressed="false">More entities</button><button id="map-focus-connections" type="button" disabled aria-pressed="false" title="Select an asset to focus its saved connections">Focus connections</button><button id="btn-fit" class="tool-button" title="Fit all visible assets in view">Fit</button>
+              <button id="btn-reset" class="tool-button home-button" title="Reset to home camera" aria-label="Reset camera view">Home</button>
+            </div>
+          <div id="path-controls" class="path-controller hidden">
+            <div class="path-controller-heading"><span class="eyebrow">ATTACK PATH</span><span id="path-index">Path 0 / 0</span><span id="path-risk" class="risk-pill">Risk 0</span></div>
+            <span id="path-progress" role="status"></span>
+            <div id="path-detail" class="path-detail"></div>
+            <div class="playback-row"><div class="playback-btns"><button id="path-prev" title="Previous path">&lt;</button><button id="path-play" title="Play path">Play</button><button id="path-pause" class="hidden" title="Pause path">Pause</button><button id="path-next" title="Next path">&gt;</button><button id="path-restart" title="Restart path">Restart</button></div><label class="speed-control">Speed <input type="range" id="path-speed" min="1" max="5" value="2" aria-label="Animation speed"></label></div>
+          </div>
+          </div>
+          <div class="stage-caption"><span class="eyebrow">SAVED EVIDENCE MODEL</span><span class="caption-line"></span><span id="hud-stats" class="hud hidden"></span><span id="graph-visible-count" role="status"></span></div>
+          <div id="hud-hint" class="hud-hint"><span class="hint-icon">?</span><span>Drag <b>orbit</b></span><span class="hint-separator">/</span><span>Right-drag <b>pan</b></span><span class="hint-separator">/</span><span>Scroll <b>zoom</b></span></div>
+          <div id="graph-empty" class="graph-empty hidden" role="status"><strong>No nodes match these filters</strong><span>Clear the graph filters to return to the saved model.</span></div><div id="renderer-fallback" class="renderer-fallback hidden" role="status" aria-live="polite"></div>
+          <div id="loading-overlay" class="hidden"><div class="spinner"></div><p>Loading saved evidence</p></div>
+          <div class="map-gesture-guide" aria-hidden="true">Drag to explore <span>·</span> Scroll to zoom <span>·</span> Select an asset for evidence</div><details class="map-icon-key"><summary>Node icons &amp; map key</summary><div id="map-icon-key-content"></div><p>Icon = saved entity type. Labels, outlines and selection distinguish context; color alone is not evidence.</p></details><div id="graph-3d"></div><div id="graph-2d" class="hidden"></div>
+
+          <details class="camera-panel" id="camera-panel"><summary>Camera</summary>
+            <label class="layout-select"><span class="sr-only">Graph layout</span><select id="layout-select" aria-label="Graph layout"><option value="force">Orbit layout</option><option value="dag-lr">Attack flow</option><option value="dag-td">Attack flow vertical</option></select></label>
+            <div class="camera-presets" role="group" aria-label="Camera angles"><button type="button" data-camera="front" title="View from the front">Front</button><button type="button" data-camera="side" title="View from the side">Side</button><button type="button" data-camera="top" title="View from above">Top</button><button type="button" data-camera="iso" class="active" title="Isometric home view">Iso</button></div>
+            <div class="camera-zoom" role="group" aria-label="Zoom controls"><button type="button" data-camera="zoom-out" aria-label="Zoom out">-</button><span>ZOOM</span><button type="button" data-camera="zoom-in" aria-label="Zoom in">+</button><button type="button" data-camera="fit" class="camera-fit">Fit</button></div>
+            <button type="button" id="camera-fullscreen">Fullscreen</button>
+          </details>
+
+          <div class="map-rail" aria-label="Workspace panels">
+            <button id="rail-assessments" class="rail-button" aria-label="Open assessments and filters" title="Assessments and filters"><span>≡</span></button>
+            <button id="rail-insights" class="rail-button" aria-label="Open intelligence" title="Intelligence"><span>◉</span></button>
+            <button id="rail-legend" class="rail-button" aria-label="Show map key" title="Map key"><span>?</span></button>
+          </div>
+
+
+        </div>
+      </section>
+
+      <aside id="sidebar" class="drawer drawer-left" aria-label="Assessments and map filters" aria-hidden="true">
+        <div class="drawer-heading"><div><span class="eyebrow">WORKSPACE</span><h2>Assessments</h2></div><button id="drawer-close-assessments" class="drawer-close" aria-label="Close assessments">×</button></div>
+        <section class="queue-section hidden" id="queue-section"><div class="section-head"><span class="section-caption">SCAN ACTIVITY</span><span class="count-chip" id="queue-count">0</span></div><div id="job-queue-list" class="job-queue-list"></div></section>
+        <section class="assessment-section" id="assessments"><div class="section-head"><span class="section-caption">ASSESSMENT HISTORY</span><span class="count-chip" id="scan-count-drawer">0</span></div><div id="scan-list" class="list"><div class="loading">Loading assessments...</div></div><button id="load-more-scans" class="load-more-scans hidden" type="button">Load older assessments</button></section>
+        <section class="filter-section"><div class="section-head"><div><span class="eyebrow">MAP SCOPE</span><h3>Refine the model</h3></div></div>
+          <div class="filter-item"><label for="filter-risk">Minimum severity <span id="risk-val" class="filter-value">All</span></label><input type="range" id="filter-risk" min="0" max="4" step="1" value="0" aria-label="Minimum severity"></div>
+          <div class="filter-item"><label>Severity</label><div id="sev-filters" class="severity-options"></div></div>
+          <div class="filter-subhead">TOPOLOGY</div><div id="type-filters" class="checkbox-grid"><label class="check-row"><input type="checkbox" id="flt-entry"><span class="check-mark"></span><span>Entry points only</span></label><label class="check-row"><input type="checkbox" id="flt-structural" checked><span class="check-mark"></span><span>Shared infrastructure</span></label></div>
+          <div class="filter-subhead">DISPLAY</div><div class="checkbox-grid"><label class="check-row"><input type="checkbox" id="tgl-labels"><span class="check-mark"></span><span>Show all labels</span></label><label class="check-row"><input type="checkbox" id="tgl-particles"><span class="check-mark"></span><span>Animate attack paths</span></label><label class="check-row"><input type="checkbox" id="tgl-rotate"><span class="check-mark"></span><span>Slow auto-orbit</span></label></div>
+        </section>
+        <section class="legend-section"><div class="section-head"><div><span class="eyebrow">REFERENCE</span><h3>Map key</h3></div></div><div id="legend-content" class="legend-grid"></div></section>
+        <details id="graph-tools" hidden><summary>Graph controls</summary><div id="type-filters-legacy"></div></details>
+        <button id="compare-assessments" class="btn-secondary" type="button">Compare saved assessments</button><div class="sidebar-foot"><span class="status-light"></span><span>LOCAL WORKSPACE</span><span class="mono">v1.0</span></div>
+      </aside>
+
+      <aside id="inspector" class="drawer drawer-right" aria-label="Assessment intelligence" aria-hidden="true">
+        <section class="assessment-summary" aria-label="Selected assessment identity">
+          <div class="assessment-summary-heading"><strong id="workspace-target">Choose an assessment</strong><button type="button" disabled data-workspace-view="history" class="back-to-history">← Back to Scan History</button></div>
+          <dl class="assessment-metadata"><div><dt>Assessment</dt><dd id="workspace-assessment-id">Not selected</dd></div><div><dt>Started</dt><dd id="workspace-started">Not saved</dd></div><div><dt>Status</dt><dd id="workspace-status">No assessment</dd></div><div><dt>Saved risk</dt><dd id="workspace-risk">Unavailable</dd></div></dl>
+        </section>
+        <nav class="assessment-navigation" aria-label="Assessment sections"><div class="assessment-sections">
+<div class="workspace-nav-group" role="group" aria-label="Assessment"><span class="assessment-nav-label">Assessment</span><div class="workspace-group-actions"><button type="button" disabled data-section="overview" data-primary="overview" aria-pressed="true"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Overview</button><button type="button" disabled data-section="footprint" data-primary="surface" aria-pressed="false"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="12" rx="2"/><path d="M8 21h8M12 15v6M7 8h10"/></svg>Attack Surface</button><button type="button" disabled data-workspace-view="assets" aria-pressed="false">Assets</button><button type="button" disabled data-workspace-view="findings" aria-pressed="false">Findings</button></div></div>
+<div class="workspace-nav-group" role="group" aria-label="Investigation"><span class="assessment-nav-label">Investigation</span><div class="workspace-group-actions"><button type="button" disabled data-section="ai" data-primary="ai" aria-pressed="false"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 7 7 3 9l4 2 2 4 2-4 4-2-4-2-2-4ZM18 12l-2 4-4 2 4 2 2 3 2-3 3-2-3-2-2-4Z"/></svg>AI Analysis <span id="nav-ai-status">Checking</span></button><button type="button" disabled data-section="paths" data-primary="paths" aria-pressed="false"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 5h10M19 7v10M5 7v12h12"/></svg>Attack Paths</button><button type="button" disabled data-workspace-view="explorer" aria-pressed="false">Map</button></div></div>
+<div class="workspace-nav-group" role="group" aria-label="Follow-up"><span class="assessment-nav-label">Follow-up</span><div class="workspace-group-actions"><button type="button" disabled data-section="fixes" data-primary="remediation" aria-pressed="false"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg>Remediation</button><button type="button" disabled data-workspace-view="changes" aria-label="Assessment changes" aria-pressed="false">Changes</button><button type="button" disabled data-workspace-view="reports" aria-label="Assessment reports" aria-pressed="false">Reports</button></div></div>
+        </div></nav>
+        <div id="investigation-guide" class="investigation-guide" hidden></div>
+        <div id="investigation-context" class="investigation-context" hidden aria-label="Current investigation context"></div>
+        <div class="drawer-heading" id="intelligence"><div><span class="eyebrow">SIGNAL REVIEW</span><h2>Assessment review</h2></div><button id="drawer-close-insights" class="drawer-close" aria-label="Close intelligence">×</button></div>
+        <div id="dashboard-kpis" class="dashboard-kpis"><div class="metric-card"><span>Risk score</span><b>—</b><small>/100</small></div><div class="metric-card"><span>Assets</span><b>—</b><small>observed</small></div><div class="metric-card"><span>Findings</span><b>—</b><small>open</small></div><div class="metric-card"><span>Attack paths</span><b>—</b><small>modeled</small></div></div>
+        <div id="dashboard-tabs" class="dashboard-tabs" role="tablist" aria-label="Section views">
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="surface" data-tab="footprint">Digital Footprint</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="surface" data-tab="assets">Assets</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="surface" data-tab="services">Services</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="surface" data-tab="vulnerabilities">Vulnerabilities</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="surface" data-tab="findings">Findings</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="paths" data-tab="paths">Paths</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="paths" data-tab="explorer" data-dimension="3d">3D Explorer</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="paths" data-tab="explorer" data-dimension="2d">2D Explorer</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="remediation" data-tab="fixes">Prioritized Fixes</button>
+        <button class="dashboard-tab" hidden disabled role="tab" aria-selected="false" data-group="remediation" data-tab="impact">Path Impact</button>
+        </div>
+        <details class="workspace-help"><summary>How to read this workspace</summary><dl><dt>Attribution is not ownership</dt><dd>Discovery links an asset to evidence. An analyst still needs to review ownership and scope.</dd><dt>Severity is not priority</dt><dd>Severity describes a finding. Saved remediation priority also considers risk and Path Impact.</dd><dt>A path is a hypothesis</dt><dd>Saved relationships describe a conditional opportunity, not verified compromise.</dd><dt>Modeled is not observed</dt><dd>A proposed fix has an independent modeled effect. A later successful check is needed to verify improvement; missing evidence is not resolution.</dd><dt>Your working context</dt><dd>Filters and saved record references stay in this browser tab for up to eight hours of inactivity, scoped to your sign-in session. No evidence payload is stored. Shared links take precedence.</dd></dl><button id="forget-workspace" type="button">Clear saved tab preferences</button></details>
+        <div id="dashboard-content" tabindex="-1" class="dashboard-content" role="tabpanel" aria-live="polite"><div class="empty-state"><b>Select an assessment</b><p>Review its exposed assets, attack paths, and recommended fixes.</p></div></div>
+        <div class="inspector-footer"><span class="status-light"></span> ReconAI {{ app_version }} <span>/</span> Evidence-backed analysis <span>/</span> Stored locally</div>
+      </aside>
+
+      <section id="details-panel" class="details-panel hidden" aria-label="Selected finding details"><div class="details-heading"><div><span class="eyebrow">EVIDENCE RECORD</span><span>Selected asset or finding</span></div><button id="close-details" aria-label="Close details">×</button></div><div id="details-content"></div></section>
+    </main>
+  </div>
+
+  <div id="scan-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scan-modal-title"><div class="modal-content">
+    <div class="modal-header"><div><span class="eyebrow">NEW DISCOVERY</span><h2 id="scan-modal-title">New assessment</h2></div><button id="close-scan-modal" aria-label="Close dialog">×</button></div>
+    <div class="scan-form-layout"><aside class="scan-form-guide"><span class="eyebrow">START WITH A CLEAR SCOPE</span><h3>From target<br> to understanding.</h3><p>Define the assessment. ReconAI collects the evidence you can investigate next.</p><ol><li><b>Choose the target</b><span>One domain or a batch of up to 20.</span></li><li><b>Set the depth</b><span>Choose the existing collection profile that fits your scope.</span></li></ol></aside><div class="modal-body"><div class="input-group"><label for="modal-domains">Target domains <span class="meta">Up to 20, one per line</span></label><textarea id="modal-domains" rows="4" placeholder="example.com&#10;example.org&#10;example.net" autocomplete="url"></textarea><span id="batch-target-count" class="batch-hint">1 target · max 20 per batch</span></div><div class="input-group"><label for="modal-mode">Discovery depth</label><select id="modal-mode"><option value="safe">Surface review - web ports + discovery</option><option value="host">Single host - ports 22, 80, 443 + TLS; no web path probes</option><option value="normal">Standard - broader discovery</option><option value="full">Extended - up to 100 hosts</option></select></div><div id="scan-form-error" class="scan-form-error hidden" role="alert"></div><div id="scan-progress" class="hidden"><div id="scan-job-list" class="scan-job-list"></div><div class="progress-track" role="progressbar" aria-label="Completed targets" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="scan-progress-bar"></div></div><div id="scan-progress-text" class="muted" role="status" aria-live="polite">Queued</div></div></div>
+    </div><p class="approved-scope-note">Private, loopback and internal addresses are always blocked by the engine.</p>
+    <div class="modal-footer"><button id="btn-cancel-scan" class="btn-secondary">Close</button><button id="btn-stop-scan" class="btn-secondary hidden">Cancel scan</button><button id="btn-confirm-scan" class="btn-primary">Start scan</button></div>
+  </div></div>
+  <script id="scan-policy-options" data-sslyze-present="{{ 1 if sslyze_present else 0 }}" data-nmap-available="{{ 1 if nmap_available else 0 }}" data-subfinder-available="{{ 1 if subfinder_available else 0 }}" type="application/json">{{ scan_profiles|tojson }}</script>
+  <script type="module" src="{{ url_for('static', filename='js/main.js', v=asset_version) }}"></script>
+  <script type="module" src="{{ url_for('static', filename='js/shell.js', v='navigation-1') }}"></script>
+</body>
+</html>

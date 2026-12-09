@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"build":"esbuild hero.js --bundle --minify --format=iife --target=es2022 --outfile=../../web/static/js/landing-hero.bundle.js --legal-comments=linked"},"dependencies":{"three":"0.187.0"},"devDependencies":{"esbuild":"0.28.2"}}

@@ -10,7 +10,8 @@ failure.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from pathlib import Path
+import json
 
 from reconai.core.models import (
     CVEMatch,
@@ -24,62 +25,22 @@ from reconai.core.models import (
 
 logger = logging.getLogger(__name__)
 
-# Ports that materially increase external exposure when left open.
-RISKY_PORTS: dict[int, tuple[str, str, str]] = {
-    21: ("FTP", "medium", "Unencrypted FTP transmits credentials in cleartext. Use SFTP (22) instead."),
-    23: ("Telnet", "high", "Telnet is unencrypted and obsolete. Disable and use SSH."),
-    25: ("SMTP", "low", "SMTP open to the internet; confirm it cannot be abused as an open relay."),
-    53: ("DNS", "medium", "Public DNS may allow zone transfer or amplification. Restrict recursion."),
-    111: ("rpcbind", "high", "rpcbind exposed publicly enables enumeration and is rarely needed externally."),
-    135: ("MSRPC", "high", "MSRPC exposed; a standard lateral-movement and enumeration target."),
-    139: ("NetBIOS", "high", "NetBIOS should never be internet-facing; it enables credential relay attacks."),
-    445: ("SMB", "critical", "SMB exposed to the internet is a top ransomware entry point. Block at the firewall."),
-    1433: ("MSSQL", "high", "SQL Server reachable from the internet. Restrict to application subnets."),
-    1521: ("Oracle", "high", "Oracle listener publicly reachable; restrict source addresses."),
-    2049: ("NFS", "high", "NFS export open; allows mount and often information disclosure."),
-    2375: ("Docker API", "critical", "Unauthenticated Docker API allows full host takeover by any internet client."),
-    3306: ("MySQL", "high", "MySQL directly exposed. Restrict to application servers."),
-    3389: ("RDP", "critical", "RDP exposed to the internet is heavily brute-forced and is a common ransomware vector."),
-    5432: ("PostgreSQL", "high", "PostgreSQL directly exposed. Restrict to application servers."),
-    5900: ("VNC", "critical", "VNC exposed; often weakly authenticated or unauthenticated. Remove from the internet."),
-    6379: ("Redis", "critical", "Redis is unauthenticated by default and exposed publicly — trivial remote code execution."),
-    9200: ("Elasticsearch", "critical", "Elasticsearch exposed without authentication leaks indexed data."),
-    27017: ("MongoDB", "critical", "MongoDB exposed without authentication has led to mass data leaks."),
-    # Admin/observability panels — Grafana on 3000 is one of the most commonly
-    # internet-exposed CVE targets and was scanned but had no rule at all.
-    3000: ("Grafana or app admin", "high", "An admin or observability panel is exposed publicly. Grafana in particular has a long CVE history. Restrict to internal networks or behind SSO."),
-    5601: ("Kibana", "high", "Kibana grants access to Elasticsearch data. Restrict to internal networks."),
-    15672: ("RabbitMQ management", "high", "RabbitMQ management UI exposed; allows queue manipulation. Restrict internally."),
-    6443: ("Kubernetes API", "critical", "The Kubernetes API server is exposed. Full cluster compromise is possible if unauthenticated. Must never be internet-facing."),
-    10250: ("Kubelet API", "critical", "The Kubelet API is exposed, allowing node-level command execution. Must never be internet-facing."),
-    2379: ("etcd", "critical", "etcd stores all cluster secrets. Exposed etcd means full cluster compromise."),
-    1883: ("MQTT", "medium", "MQTT broker exposed; verify authentication and topic ACLs are enforced."),
-    5000: ("Flask/app server", "medium", "A development or app server port is publicly reachable. Verify it is intended to be exposed."),
-    8081: ("app server", "medium", "A non-standard application port is publicly reachable. Verify it is intended to be exposed."),
-    8000: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
-    8080: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
-    8008: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
-    8443: ("HTTPS alternate", "low", "Non-standard HTTPS port; verify it is intended to be public."),
-    8888: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
-    9000: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
-    9090: ("HTTP alternate", "low", "Non-standard HTTP port; verify it is intended to be public."),
-}
+# Load rules from config
+CONFIG_PATH = Path(__file__).parent / "services_config.json"
+# The rules ship with the code. Falling back to empty rules used to hide a
+# broken install: risky-port findings silently disappeared and scans looked
+# cleaner than they were. Fail at startup with a clear message instead.
+try:
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+        SERVICES_CONFIG = json.load(f)
+except (OSError, ValueError) as exc:
+    raise RuntimeError(f"Analyzer rules could not be loaded from {CONFIG_PATH}: {exc}") from exc
+if not isinstance(SERVICES_CONFIG, dict) or not SERVICES_CONFIG.get("RISKY_PORTS"):
+    raise RuntimeError(f"Analyzer rules in {CONFIG_PATH} contain no RISKY_PORTS entries")
 
-# Technologies that are findings in their own right when publicly reachable.
-EXPOSED_RISK: dict[str, tuple[Severity, str, str, str]] = {
-    "exposed-dotenv": (Severity.CRITICAL, "Exposed .env file", "T1552.001",
-                       "A .env file is reachable over HTTP. It commonly contains database credentials, API keys and secrets. Rotate every exposed credential immediately and block the file at the web server."),
-    "exposed-git": (Severity.HIGH, "Exposed .git directory", "T1213",
-                    "A .git directory is publicly reachable, exposing full source history — including deleted secrets. Remove it from the document root."),
-    "phpmyadmin": (Severity.HIGH, "phpMyAdmin publicly reachable", "T1190",
-                   "phpMyAdmin exposed to the internet invites credential brute-forcing. Restrict by IP or place behind SSO."),
-    "spring-boot": (Severity.MEDIUM, "Spring Boot actuator exposed", "T1190",
-                    "Spring Boot actuators can leak configuration and environment values. Restrict /actuator to internal networks."),
-    "apache-status": (Severity.LOW, "Apache server-status exposed", "T1082",
-                      "server-status reveals request details and connected IPs. Restrict access."),
-    "graphql": (Severity.LOW, "GraphQL endpoint exposed", "T1190",
-                "An open GraphQL endpoint may allow introspection and schema enumeration."),
-}
+RISKY_PORTS = {int(k): v for k, v in SERVICES_CONFIG.get("RISKY_PORTS", {}).items()}
+EXPOSED_RISK = SERVICES_CONFIG.get("EXPOSED_RISK", {})
+_EXPOSED_TECH_CONFIDENCE_FLOOR = 70
 
 # How exposed a CVE actually is, derived from the CVSS v3 vector. Using the
 # base score alone graded a local, privilege-escalation CVE (AV:L/PR:H) as
@@ -174,6 +135,8 @@ def _cve_severity(score: float | None, is_kev: bool, vector: str | None = None) 
 def analyse_ports(ports: list[PortFinding]) -> list[Finding]:
     findings: list[Finding] = []
     for entry in ports:
+        if entry.state != "open":
+            continue
         spec = RISKY_PORTS.get(entry.port)
         if spec is None:
             continue
@@ -185,15 +148,20 @@ def analyse_ports(ports: list[PortFinding]) -> list[Finding]:
             description=(
                 f"{entry.host or 'A discovered host'} is reachable on "
                 f"port {entry.port} ({name}) from the public internet. Exposure of this service is a "
-                f"common precursor to lateral movement and ransomware activity."
+                f"potential risk requiring review. Service identity, authentication and "
+                f"authorization have not been verified; an open port does not prove compromise."
             ),
             port=entry.port,
             # Without this, two hosts exposing the same port collapse into one
             # unattributable finding during dedup.
             hostname=entry.host,
-            evidence={"service": entry.service, "version": entry.version, "banner": entry.banner},
+            evidence={"service": entry.service, "version": entry.version, "banner": entry.banner, "ip": entry.ip,
+                      "assessment": "exposure_only", "authentication": "not_checked"},
             mitre_technique="T1190" if entry.port in (445, 3389, 6379, 9200, 27017, 2375) else None,
             remediation=remediation,
+            confidence=80,
+            evidence_source="ports",
+            fact_kind="fact",
         ))
     return findings
 
@@ -201,10 +169,19 @@ def analyse_ports(ports: list[PortFinding]) -> list[Finding]:
 def analyse_technologies(technologies: list[Technology]) -> list[Finding]:
     findings: list[Finding] = []
     for tech in technologies:
+        # Low-confidence asset markers are useful context but are too weak to
+        # assert a security exposure. Exact response markers/path checks score
+        # at or above this floor; generic page keywords remain visible as tech
+        # metadata without becoming risk findings.
+        if tech.confidence < _EXPOSED_TECH_CONFIDENCE_FLOOR:
+            continue
         spec = EXPOSED_RISK.get(tech.name.lower())
         if spec is None:
             continue
         severity, title, technique, remediation = spec
+        # services_config.json stores these as "CRITICAL"/"HIGH"; normalize
+        # to the lowercase Severity enum (Pydantic rejects uppercase).
+        severity = Severity(str(severity).lower())
         findings.append(Finding(
             category="technology",
             title=f"{title}: {tech.name}",
@@ -215,6 +192,9 @@ def analyse_technologies(technologies: list[Technology]) -> list[Finding]:
                       "confidence": tech.confidence, "detection": tech.evidence},
             mitre_technique=technique,
             remediation=remediation,
+            confidence=tech.confidence,
+            evidence_source="tech",
+            fact_kind="fact",
         ))
     return findings
 
@@ -244,19 +224,20 @@ def analyse_tls(records: list[TLSFinding]) -> list[Finding]:
                 severity, technique = Severity.MEDIUM, "T1562.002"   # impair defensive controls
                 remediation = "Disable SSLv3, TLS 1.0 and 1.1; require TLS 1.2 or higher."
             elif "do not cover" in problem.lower():
-                severity, technique = Severity.LOW, "T1580.001"      # cloud instance / cert mismatch
-                remediation = "Reissue the certificate with a Subject Alternative Name covering every hostname it serves."
+                severity, technique = Severity.MEDIUM, "T1580.001"
+                remediation = "Reissue the certificate with a DNS-ID or IP-ID Subject Alternative Name matching the hostname clients use."
             elif "expires" in problem.lower():
                 severity, technique = Severity.LOW, "T1587.003"
                 remediation = "Renew the certificate before it expires and automate renewal to avoid outages."
             elif "no subject alternative name" in problem.lower():
-                severity, technique = Severity.LOW, "T1580.001"
-                remediation = "Reissue with a Subject Alternative Name extension; CN-only certificates are no longer accepted by modern clients."
+                severity, technique = Severity.MEDIUM, "T1580.001"
+                remediation = "Reissue with a DNS-ID or IP-ID Subject Alternative Name; the Common Name is not a valid service identity."
             else:
                 severity, technique = Severity.LOW, "T1587.003"
                 remediation = "Review and renew the certificate configuration."
             findings.append(Finding(
                 category="tls",
+                port=record.port,
                 title=f"TLS issue on {record.hostname}: {problem.split('(')[0].strip()}",
                 severity=severity,
                 description=f"{record.hostname}: {problem} Certificate subject: {record.subject or 'unknown'}. "
@@ -271,6 +252,9 @@ def analyse_tls(records: list[TLSFinding]) -> list[Finding]:
                 },
                 mitre_technique=technique,
                 remediation=remediation,
+                confidence=85,
+                evidence_source="tls",
+                fact_kind="fact",
             ))
     return findings
 
@@ -278,51 +262,73 @@ def analyse_tls(records: list[TLSFinding]) -> list[Finding]:
 def analyse_email(email) -> list[Finding]:  # noqa: ANN001 - EmailSecurity, avoids circular import cost
     findings: list[Finding] = []
     domain = email.domain
+    # A legacy observation without query metadata does not prove absence.
+    known = {"EXISTS", "ABSENT"}
 
-    if not email.dmarc_record:
+    multiple_dmarc = any("multiple dmarc" in problem.lower() for problem in email.problems)
+    if not email.dmarc_record and not multiple_dmarc and email.query_outcomes.get("dmarc", "UNKNOWN") in known:
         findings.append(Finding(
             category="email", title=f"No DMARC record for {domain}",
             severity=Severity.HIGH,
             description=(
-                f"{domain} publishes no DMARC policy. An attacker can send email appearing to come "
-                f"from this domain with no authentication failure. This is the single most common "
-                f"email security gap found in external assessments."
+                f"No applicable DMARC policy was discovered for {domain}. "
+                "This is a DNS policy observation, not proof that spoofed mail will be delivered. "
+                "Receiver controls and aligned SPF/DKIM authentication require separate validation."
             ),
             hostname=domain,
-            evidence={"dmarc": None},
+            evidence={"dmarc": None, "policy_domain": email.dmarc_policy_domain, "discovery": email.dmarc_discovery},
             mitre_technique="T1566.001",
             remediation='Publish a DMARC record, e.g. "v=DMARC1; p=reject; rua=mailto:dmarc@yourdomain.com; sp=reject". Start at p=none to monitor, then move to quarantine and reject.',
+            confidence=90,
+            evidence_source="email",
+            fact_kind="fact",
         ))
-    elif email.dmarc_policy == "none":
+    elif email.query_outcomes.get("dmarc", "UNKNOWN") in known and (email.dmarc_effective_policy or email.dmarc_policy) == "none":
         findings.append(Finding(
             category="email", title=f"DMARC policy for {domain} is 'none' (monitor-only)",
             severity=Severity.MEDIUM,
-            description=f"DMARC is published for {domain} but p=none means reports are generated and no action is taken.",
+            description=(
+                f"DMARC is published for {domain}, but the effective policy is p=none, "
+                f"so no action is requested for failing mail. Published p={email.dmarc_policy or 'none'}."
+            ),
             hostname=domain,
-            evidence={"dmarc": email.dmarc_record, "policy": email.dmarc_policy},
+            evidence={"dmarc": email.dmarc_record, "policy": email.dmarc_policy,
+                      "effective_policy": email.dmarc_effective_policy or email.dmarc_policy},
             mitre_technique="T1566.001",
             remediation="Progress the policy to p=quarantine then p=reject once legitimate senders are validated.",
+            confidence=90,
+            evidence_source="email",
+            fact_kind="fact",
         ))
 
-    if not email.spf_record:
+    if not email.spf_record and email.query_outcomes.get("spf", "UNKNOWN") in known:
         findings.append(Finding(
             category="email", title=f"No SPF record for {domain}",
             severity=Severity.MEDIUM,
-            description=f"{domain} publishes no SPF record, so any host may send email claiming to be from this domain.",
+            description=f"No SPF record was observed at {domain}. Sending authorization and receiver handling require validation; this alone does not prove successful spoofing.",
             hostname=domain,
             evidence={"spf": None},
             mitre_technique="T1566.001",
             remediation='Publish an SPF record authorising only your sending hosts, ending in "-all".',
+            confidence=90,
+            evidence_source="email",
+            fact_kind="fact",
         ))
-    elif not email.spf_all_mechanism:
+    elif email.spf_record and not email.spf_all_mechanism:
+        permits = (email.published_spf_all_check or {}).get("reconai_policy") == "pass"
         findings.append(Finding(
-            category="email", title=f"SPF record for {domain} lacks an -all/~all policy",
+            category="email", title=(f"SPF permits unmatched senders for {domain}" if permits else
+                                     f"SPF record for {domain} lacks an -all/~all policy"),
             severity=Severity.LOW,
-            description=f"The SPF record for {domain} does not end in ~all or -all, weakening anti-spoofing.",
+            description=("Senders reaching the first all mechanism receive SPF pass. Later mechanisms cannot override it."
+                         if permits else "The published SPF fallback does not specify softfail or fail."),
             hostname=domain,
             evidence={"spf": email.spf_record},
             mitre_technique="T1566.001",
-            remediation="Terminate the SPF record with -all (hard fail) once all legitimate senders are enumerated.",
+            remediation="After validating legitimate senders, place their authorizations before the first all mechanism and set that fallback to -all.",
+            confidence=85,
+            evidence_source="email",
+            fact_kind="fact",
         ))
 
     # Problems already reported above with fuller context. The previous blanket
@@ -331,27 +337,31 @@ def analyse_email(email) -> list[Finding]:  # noqa: ANN001 - EmailSecurity, avoi
     # "include-heavy" and "does not start with 'v=spf1'" were all dropped.
     # Match only the exact phrasings raised above.
     already_reported = {
-        "No DMARC record published — domain is spoofable.",
+        "No applicable DMARC record discovered; receiver handling requires validation.",
         "DMARC policy is 'none' — monitoring only, no enforcement.",
         "No SPF record published.",
-        "SPF record has no '~all' or '-all' policy — spoofing is permitted.",
+        "SPF record has no '~all' or '-all' policy; sending authorization requires validation.",
     }
     for problem in email.problems:
         if problem in already_reported:
             continue
-        if problem.startswith("DMARC policy '") or problem.startswith("DMARC record missing"):
-            continue
         # A permerror-class SPF defect breaks the record outright, so it is not
         # merely "low".
-        if "mechanism" in problem or "v=spf1" in problem:
+        if "multiple spf" in problem.lower():
+            severity = Severity.MEDIUM
+            remediation = "Publish exactly one SPF TXT record for the domain, combining authorized senders into that record."
+        elif "mechanism" in problem or "v=spf1" in problem:
             severity = Severity.MEDIUM
             remediation = (
                 "Correct the SPF record: RFC 7208 permits at most 10 DNS-resolving "
                 "mechanisms and requires the version token to be v=spf1."
             )
-        elif "pct" in problem:
+        elif "test mode" in problem.lower():
             severity = Severity.MEDIUM
-            remediation = "Set DMARC pct=100 so the published policy is actually enforced."
+            remediation = "Review the DMARC test-mode setting with mail-flow owners and disable it only after legitimate senders have been validated."
+        elif "multiple dmarc" in problem.lower():
+            severity = Severity.MEDIUM
+            remediation = "Publish exactly one valid DMARC TXT record at _dmarc for the domain."
         elif "rua" in problem:
             severity = Severity.LOW
             remediation = "Add a rua tag so aggregate DMARC reports are sent somewhere you read."
@@ -367,6 +377,9 @@ def analyse_email(email) -> list[Finding]:  # noqa: ANN001 - EmailSecurity, avoi
                       "dmarc": email.dmarc_record},
             mitre_technique="T1566",
             remediation=remediation,
+            confidence=75,
+            evidence_source="email",
+            fact_kind="fact",
         ))
     return findings
 
@@ -374,6 +387,8 @@ def analyse_email(email) -> list[Finding]:  # noqa: ANN001 - EmailSecurity, avoi
 def analyse_cves(cves: list[CVEMatch]) -> list[Finding]:
     findings: list[Finding] = []
     for cve in cves:
+        if cve.applicability == 'NOT_APPLICABLE':
+            continue
         severity = _cve_severity(cve.cvss_score, cve.is_kev, cve.cvss_vector)
         exposure = ""
         if cve.cvss_vector:
@@ -392,21 +407,53 @@ def analyse_cves(cves: list[CVEMatch]) -> list[Finding]:
             " This vulnerability is in CISA's Known Exploited Vulnerabilities catalogue, "
             "meaning it is being actively exploited in the wild."
         ) if cve.is_kev else ""
+        # A CVSS vector describes the published vulnerability, not whether
+        # the fingerprint/CPE match is correct for this deployment.
+        strong = cve.applicability == 'APPLICABLE' and cve.match_confidence in {'HIGH', 'MEDIUM'}
+        # Legacy candidates retain their earlier identity; new uncertain records
+        # stay in the intelligence collection, without becoming strong findings.
+        if cve.intelligence_version is not None or cve.supporting_evidence:
+            if not strong:
+                continue
+        cve_confidence = 90 if strong and cve.match_confidence == 'HIGH' else 80 if strong else 60 if cve.matched_cpe else 40
         findings.append(Finding(
             category="cve",
             title=f"{cve.cve_id} affecting {cve.matched_cpe or 'detected software'}",
             severity=severity,
             hostname=cve.hostname,
-            description=(cve.description or "No description available from the NVD.") + kev_note + exposure,
+            port=cve.port,
+            description=("Observed product/version matches provider applicability; deployment conditions and exploitability still require validation. " if strong else
+                         "Potential CVE match; target applicability and exploitability have not been verified. ")
+            + (cve.description or "No description available from the NVD.") + kev_note + exposure,
             cve_id=cve.cve_id,
             cvss_score=cve.cvss_score,
             is_kev=cve.is_kev,
             evidence={"cpe": cve.matched_cpe, "vector": cve.cvss_vector,
-                      "published": cve.published, "kev": cve.is_kev},
+                      "published": cve.published, "kev": cve.is_kev,
+                      "applicability": cve.applicability if strong else "not_verified", "exploitation": "not_tested",
+                      "ip": cve.ip, "port": cve.port, "service_observation_id": cve.service_observation_id,
+                      "match_confidence": cve.match_confidence, "explanation": cve.explanation,
+                      "freshness": cve.freshness, "cvss_version": cve.cvss_version,
+                      "supporting_evidence": cve.supporting_evidence, "kev_status": cve.kev_status},
             mitre_technique="T1190",
             remediation="Apply the vendor patch or upgrade to a fixed version. Verify against the NVD reference for this CVE.",
+            confidence=cve_confidence,
+            evidence_source="cve",
+            fact_kind="inference",
         ))
-    return findings
+    # CROSS-PHASE DEPENDENCY FIX: the primary evidence used by scoring cannot
+    # depend on provider/endpoint completion order. Retain every extra endpoint.
+    findings.sort(key=lambda f: (f.ensure_id(), -f.severity.rank, -f.confidence,
+                                -(f.cvss_score or 0), json.dumps(f.evidence, sort_keys=True, default=str)))
+    unique = {}
+    for finding in findings:
+        finding.ensure_id()
+        if finding.finding_id in unique:
+            existing = unique[finding.finding_id]
+            existing.evidence.setdefault('additional_endpoints', []).append(finding.evidence)
+        else:
+            unique[finding.finding_id] = finding
+    return list(unique.values())
 
 
 def build_findings(result: ScanResult) -> list[Finding]:
@@ -419,12 +466,14 @@ def build_findings(result: ScanResult) -> list[Finding]:
     if result.email_security is not None:
         findings += analyse_email(result.email_security)
     # Deduplicate identical findings that different rule sets produced.
-    unique: dict[tuple[str, str, str], Finding] = {}
+    unique: dict[str, Finding] = {}
     for finding in findings:
-        key = (finding.category, finding.title, finding.hostname or "")
+        key = finding.ensure_id()
         existing = unique.get(key)
         if existing is None or finding.sort_key > existing.sort_key:
             unique[key] = finding
     ordered = sorted(unique.values(), key=lambda f: f.sort_key, reverse=True)
+    for finding in ordered:
+        finding.ensure_id()
     logger.info("Analysis produced %d findings", len(ordered))
     return ordered

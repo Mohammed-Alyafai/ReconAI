@@ -9,17 +9,69 @@ audited later.
 
 from __future__ import annotations
 
+from reconai.core.config import scan_config
+
 import asyncio
+import ipaddress
 import logging
 import re
+import socket
 from typing import Any
 
 import aiohttp
 
-from reconai.core.config import CONFIG
-from reconai.core.models import Technology
+from reconai.core.config import CONFIG, is_publicly_routable
+from reconai.core.models import Technology, HTTPObservation
 
 logger = logging.getLogger(__name__)
+
+
+class _PinnedResolver(aiohttp.abc.AbstractResolver):
+    """Resolve one target hostname only to the public addresses pre-checked."""
+
+    def __init__(self, hostname: str, addresses: list[str]):
+        self.hostname = hostname.rstrip(".").lower()
+        self.addresses = [
+            str(ipaddress.ip_address(address))
+            for address in addresses
+            if is_publicly_routable(address)
+        ]
+        if not self.addresses:
+            raise ValueError("HTTP probing requires at least one checked public address")
+
+    async def resolve(self, host: str, port: int = 0, family: int = socket.AF_INET):
+        if host.rstrip(".").lower() != self.hostname:
+            raise OSError("refusing to resolve a hostname outside the checked target")
+        entries = []
+        for address in self.addresses:
+            parsed = ipaddress.ip_address(address)
+            address_family = socket.AF_INET6 if parsed.version == 6 else socket.AF_INET
+            if family not in (socket.AF_UNSPEC, address_family):
+                continue
+            entries.append({
+                "hostname": host,
+                "host": address,
+                "port": port,
+                "family": address_family,
+                "proto": 0,
+                "flags": socket.AI_NUMERICHOST,
+            })
+        if not entries:
+            raise OSError("no checked target address matches the requested address family")
+        return entries
+
+    async def close(self):
+        return None
+
+
+async def _read_text_limited(response: aiohttp.ClientResponse, limit: int) -> str:
+    """Read at most *limit* decoded bytes from an untrusted target response."""
+    body = await response.content.read(limit)
+    encoding = response.charset or "utf-8"
+    try:
+        return body.decode(encoding, errors="replace")
+    except LookupError:
+        return body.decode("utf-8", errors="replace")
 
 # (regex, technology, version group, confidence)
 _HEADER_SIGNATURES: tuple[tuple[str, str, str, int], ...] = (
@@ -84,6 +136,21 @@ _PATH_SIGNATURES: tuple[tuple[str, str, int, str], ...] = (
     ("/graphql", "graphql", 70, r"__schema|\"data\"\s*:"),
 )
 
+_HTTP_PORT_SCHEMES = {
+    443: "https", 8443: "https",
+    80: "http", 8080: "http", 8000: "http", 8008: "http",
+    3000: "http", 5000: "http", 8888: "http", 9000: "http", 9090: "http",
+}
+
+
+def _http_candidates(ports: list[int] | None) -> list[tuple[str, int]]:
+    """Return detected web ports in preferred order, with standard fallbacks."""
+    if ports is None:
+        return [("https", 443), ("http", 80)]
+    preferred = (443, 8443, 80, 8080, 8000, 8008, 3000, 5000, 8888, 9000, 9090)
+    candidates = [(_HTTP_PORT_SCHEMES[p], p) for p in preferred if p in ports]
+    return candidates
+
 
 def _match_version(pattern: str, text: str) -> str | None:
     match = re.search(pattern, text, re.IGNORECASE)
@@ -118,10 +185,12 @@ def fingerprint_headers(headers: Any, cookies: dict[str, str] | None = None) -> 
             add(name, _match_version(pattern, powered), conf, f"X-Powered-By: {powered}")
             break
 
+    # Every matching cookie counts: a PHP site running WordPress sets both
+    # PHPSESSID and wordpress_logged_in, and each is independent evidence.
+    # add() already ignores a technology that was detected earlier.
     for name, tech, conf in _COOKIE_SIGNATURES:
         if cookies and any(name.lower() in c.lower() for c in cookies):
             add(tech, None, conf, f"Cookie: {name}")
-            break
 
     return out
 
@@ -190,17 +259,21 @@ async def _probe_path(session: aiohttp.ClientSession, base: str, spec: tuple) ->
     """
     path, tech, conf, marker = spec
     try:
-        async with session.get(base + path, allow_redirects=False) as resp:
+        # ssl=False matches the landing-page request in fingerprint_host. Trust
+        # and hostname problems are reported by the TLS collector; verifying
+        # here made every path check fail on self-signed or expired HTTPS
+        # sites, hiding exposures such as /.git/config on exactly those hosts.
+        async with session.get(base + path, allow_redirects=False, ssl=False) as resp:
             body = ""
             if resp.status == 200:
-                body = (await resp.text(errors="replace"))[:20_000]
+                body = await _read_text_limited(resp, 20_000)
             return path, tech, conf, marker, resp.status, body
     except (aiohttp.ClientError, asyncio.TimeoutError):
         return path, tech, conf, marker, None, ""
 
 
 async def fingerprint_paths(
-    session: aiohttp.ClientSession, base_url: str
+    session: aiohttp.ClientSession, base_url: str, errors: list[str] | None = None
 ) -> list[Technology]:
     """Probe technology-revealing paths concurrently.
 
@@ -212,6 +285,8 @@ async def fingerprint_paths(
     )
     out: list[Technology] = []
     for path, tech, conf, marker, status, body in results:
+        if status is None and errors is not None:
+            errors.append(f'{path}: HTTP response unavailable')
         # 401/403 prove a path exists but reveal nothing about the stack, and a
         # 3xx is an auth bounce. Neither is evidence of anything.
         if status != 200:
@@ -226,46 +301,69 @@ async def fingerprint_paths(
 
 
 async def fingerprint_host(
-    hostname: str, ports: list[int] | None = None
+    hostname: str, ports: list[int] | None = None,
+    addresses: list[str] | None = None,
+    observations: list[HTTPObservation] | None = None,
 ) -> tuple[list[Technology], int | None, str | None, str | None]:
     """Fingerprint one host over HTTP/HTTPS.
 
     Returns (technologies, http_status, title, server_header).
     """
-    scheme_port = 443 if (ports and 443 in ports) else (80 if ports and 80 in ports else None)
-    candidates = []
-    if scheme_port == 443:
-        candidates = [("https", 443), ("http", 80)]
-    elif scheme_port == 80:
-        candidates = [("http", 80)]
-    else:
-        candidates = [("https", 443), ("http", 80)]
+    candidates = _http_candidates(ports)
+    collected = []
 
-    timeout = aiohttp.ClientTimeout(total=CONFIG.http_timeout)
+    timeout = aiohttp.ClientTimeout(total=scan_config(CONFIG).http_timeout)
+    connector = (
+        aiohttp.TCPConnector(resolver=_PinnedResolver(hostname, addresses), use_dns_cache=False)
+        if addresses is not None else None
+    )
     async with aiohttp.ClientSession(
-        timeout=timeout, headers={"User-Agent": CONFIG.user_agent}
+        timeout=timeout, headers={"User-Agent": scan_config(CONFIG).user_agent}, connector=connector
     ) as session:
         for scheme, port in candidates:
-            base = f"{scheme}://{hostname}" + ("" if port in (80, 443) else f":{port}")
+            default_port = 443 if scheme == "https" else 80
+            base = f"{scheme}://{hostname}" + ("" if port == default_port else f":{port}")
             try:
-                async with session.get(base, allow_redirects=True, ssl=False) as resp:
+                # Never follow a target-controlled Location header. A public
+                # host can redirect to loopback/private addresses; following
+                # it turns a passive fingerprint request into an SSRF probe.
+                async with session.get(base, allow_redirects=False, ssl=False) as resp:
                     status = resp.status
                     server = resp.headers.get("Server")
-                    body = await resp.text(errors="replace")
+                    body = await _read_text_limited(resp, 200_000)
                     title_match = re.search(r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
                     title = title_match.group(1).strip()[:200] if title_match else None
-                    cookies = resp.cookies.keys()
+                    # fingerprint_headers inspects cookie *names*. Passing
+                    # dict(resp.cookies.keys()) is invalid because keys are
+                    # bare strings rather than key/value pairs, and crashes
+                    # the whole host probe whenever a server sets a cookie.
+                    cookies = dict.fromkeys(resp.cookies.keys(), "")
 
-                    techs = fingerprint_headers(resp.headers, dict(cookies))
-                    for t in fingerprint_body(body[:200_000], resp.headers):
+                    techs = fingerprint_headers(resp.headers, cookies)
+                    for t in fingerprint_body(body, resp.headers):
                         if t.name.lower() not in {x.name.lower() for x in techs}:
                             techs.append(t)
-                    for t in await fingerprint_paths(session, base):
+                    technology_errors = []
+                    for t in await fingerprint_paths(session, base, errors=technology_errors):
                         if t.name.lower() not in {x.name.lower() for x in techs}:
                             techs.append(t)
-
-                    if 200 <= status < 400:
-                        return techs, status, title, server
-            except (aiohttp.ClientError, asyncio.TimeoutError):
+                    for item in techs:
+                        item.hostname, item.port = hostname, port
+                        item.ip = addresses[0] if addresses and len(addresses) == 1 else None
+                    if observations is not None:
+                        observations.append(HTTPObservation(hostname=hostname, ip=addresses[0] if addresses and len(addresses) == 1 else None,
+                            port=port, scheme=scheme, status=status, title=title, check_state='PASS',
+                            technology_check_state='UNKNOWN' if technology_errors else 'PASS', technology_errors=technology_errors,
+                            headers={str(k).lower(): str(v)[:4096] for k, v in list(resp.headers.items())[:128] if k.lower() != 'set-cookie'},
+                            cookie_names=list(cookies)))
+                    collected.append((techs, status, title, server))
+            except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                if observations is not None:
+                    observations.append(HTTPObservation(hostname=hostname, port=port, scheme=scheme,
+                        ip=addresses[0] if addresses and len(addresses) == 1 else None,
+                        check_state='UNKNOWN' if isinstance(exc, asyncio.TimeoutError) else 'ERROR', error=type(exc).__name__))
                 continue
+    if collected:
+        first = collected[0]
+        return [t for entry in collected for t in entry[0]], *first[1:]
     return [], None, None, None

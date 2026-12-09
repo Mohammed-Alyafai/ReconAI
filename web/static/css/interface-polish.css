@@ -1,0 +1,42 @@
+/* Short, optional motion. No looping decoration or simulated generation. */
+@keyframes reconai-reveal { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+@media(prefers-reduced-motion:no-preference) {
+  html[data-ui-theme="reconai"] :is(.modal-content,#details-panel:not(.hidden),.provider-studio) { animation:reconai-reveal 180ms ease-out both; }
+  html[data-ui-theme="reconai"] :is(button,a,summary) { transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease,box-shadow 140ms ease; }
+  html[data-ui-theme="reconai"] #shell-navigation { scroll-behavior:smooth; }
+}
+html[data-ui-theme="reconai"] body[data-section="overview"] .decision-grid>section { box-shadow:0 3px 12px #203a3205; }
+html[data-ui-theme="reconai"] body[data-section="overview"] .decision-grid button:hover { background:#e4ecdb; border-color:#486747; }
+html[data-ui-theme="reconai"] #shell-navigation button:not(:disabled):not([aria-current="page"]):hover { background:#2b4b3d; color:#fff; }
+html[data-ui-theme="reconai"] body[data-section="ai"] .provider-studio { display:block; padding:24px; margin:0 0 24px; background:#203d30; border:1px solid #557263; border-radius:16px; color:#f4f7ef; }
+html[data-ui-theme="reconai"] body[data-section="ai"] .provider-studio[data-provider-mode="cloud"] { background:#233c52; border-color:#5f839c; }
+html[data-ui-theme="reconai"] body[data-section="ai"] .provider-studio[data-provider-mode="unknown"] { background:#28323b; border-color:#71808c; }
+.provider-studio-top { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+.provider-emblem { display:grid; place-items:center; width:52px; height:52px; border:1px solid #a9c7bc; border-radius:14px; background:#ffffff0a; flex-shrink:0; }
+.provider-emblem svg { width:28px; height:28px; fill:none; stroke:#e0eddf; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+html[data-ui-theme="reconai"] .provider-studio h2 { font-size:24px; font-weight:600; margin:4px 0; color:#f4f7ef; }
+html[data-ui-theme="reconai"] .provider-studio .eyebrow { color:#cfddd6; font-size:10px; letter-spacing:.12em; }
+html[data-ui-theme="reconai"] .provider-studio .ai-health { margin-left:auto; font-size:12px; color:#f4f7ef; border:1px solid #9ab3a7; padding:6px 10px; border-radius:6px; }
+html[data-ui-theme="reconai"] .provider-studio .ai-health[data-health="unavailable"] { color:#ffddbd; border-color:#cb9b71; }
+.provider-route { display:flex; flex-wrap:wrap; gap:8px; margin:22px 0; }
+.provider-route span { padding:8px 12px; font-size:12px; color:#cad7d2; border:1px solid #849b91; border-radius:7px; }
+.provider-route .is-current { color:#18372b; background:#e2edbd; border-color:#e2edbd; font-weight:600; }
+[data-provider-mode="cloud"] .provider-route .is-current { background:#d4eafa; color:#203b50; border-color:#d4eafa; }
+.provider-details { display:flex; flex-wrap:wrap; gap:16px 40px; margin:0; }
+.provider-details dt { color:#cfddd6; font-size:12px; }
+.provider-details dd { margin:6px 0 0; font-size:15px; overflow-wrap:anywhere; color:#fff; }
+.provider-studio-footer { display:flex; align-items:center; gap:24px; border-top:1px solid #ffffff30; margin-top:20px; padding-top:16px; }
+html[data-ui-theme="reconai"] .provider-studio :is(.provider-studio-footer p,.provider-reason) { color:#d3e0d9; font-size:13px; line-height:1.6; margin:0; max-width:70ch; }
+html[data-ui-theme="reconai"] .provider-studio .provider-reason { margin-top:16px; }
+html[data-ui-theme="reconai"] .provider-studio button { margin-left:auto; flex-shrink:0; background:#f0f4e9; color:#203d30; border:1px solid #c0d1c4; min-height:40px; padding:8px 14px; }
+@media(max-width:767px) {
+ html[data-ui-theme="reconai"] body[data-section="ai"] .provider-studio { padding:18px; }
+ html[data-ui-theme="reconai"] .provider-studio h2 { font-size:21px; }
+ .provider-studio-footer { align-items:flex-start; flex-direction:column; gap:14px; }
+ html[data-ui-theme="reconai"] .provider-studio button { margin-left:0; }
+ html[data-ui-theme="reconai"] .provider-studio .ai-health { margin-left:0; }
+}
+@media(prefers-reduced-motion:reduce) {
+ html[data-ui-theme="reconai"] :is(.modal-content,#details-panel,.provider-studio) { animation:none!important; transform:none; }
+ html[data-ui-theme="reconai"] #shell-navigation { scroll-behavior:auto; }
+}

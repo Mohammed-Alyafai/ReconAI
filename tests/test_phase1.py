@@ -24,6 +24,15 @@ from reconai.core.models import (
 )
 
 
+def successful_dns_fixture(callback):
+    """Legacy record fixtures explicitly represent successful DNS responses."""
+    from reconai.scanners.email_security import DNSQueryResult, DNSQueryOutcome
+    async def query(*args):
+        records = await callback(*args)
+        return DNSQueryResult(DNSQueryOutcome.EXISTS if records else DNSQueryOutcome.ABSENT, records)
+    return query
+
+
 # --------------------------------------------------------------------------
 # Subdomain parsing
 # --------------------------------------------------------------------------
@@ -69,11 +78,21 @@ def test_guess_service_uses_port_then_banner():
     assert name == "ssh" and version == "9.6p1"
 
 
+def test_fingerprint_candidates_include_detected_alternate_web_ports():
+    from reconai.scanners.tech import _http_candidates
+
+    assert _http_candidates([3000, 8443, 8080]) == [
+        ("https", 8443), ("http", 8080), ("http", 3000)
+    ]
+    assert _http_candidates([]) == []
+    assert _http_candidates(None) == [("https", 443), ("http", 80)]
+
+
 # --------------------------------------------------------------------------
 # Email security parsing
 # --------------------------------------------------------------------------
 def test_missing_dmarc_is_high_severity():
-    result = analyzer.analyse_email(EmailSecurity(domain="example.com"))
+    result = analyzer.analyse_email(EmailSecurity(domain="example.com", query_outcomes={"dmarc": "ABSENT"}))
     dmarc = [f for f in result if "DMARC" in f.title]
     assert dmarc, "missing DMARC must be reported"
     assert dmarc[0].severity == Severity.HIGH
@@ -161,7 +180,9 @@ def test_kev_still_outranks_a_higher_cvss_score():
     """Being exploited in the wild outranks reachability-adjusted scoring."""
     mild = ScanResult(domain="x.com")
     mild.findings = [Finding(category="cve", title="t", severity=Severity.HIGH,
-                              description="", is_kev=True) for _ in range(3)]
+                              description="", is_kev=True,
+                              evidence={'kev_status': 'LISTED', 'applicability': 'APPLICABLE',
+                                        'match_confidence': 'HIGH', 'freshness': 'FRESH'}) for _ in range(3)]
     quiet = ScanResult(domain="x.com")
     quiet.findings = [Finding(category="port", title="t", severity=Severity.MEDIUM,
                               description="") for _ in range(3)]
@@ -280,8 +301,10 @@ def test_internal_and_metadata_targets_are_refused(monkeypatch):
     monkeypatch.setenv("RECON_REQUIRE_AUTH", "false")  # even with the gate off
     for blocked in ("169.254.169.254", "127.0.0.1", "10.0.0.5", "192.168.1.1",
                     "172.16.4.4", "0.0.0.0", "255.255.255.255", "localhost",
-                    "metadata.google.internal"):
+                    "metadata.google.internal", "100.64.0.1", "::1", "fc00::1",
+                    "fe80::1", "::ffff:127.0.0.1"):
         assert config_module.authorisation_error(blocked) is not None, blocked
+        assert not config_module.is_publicly_routable(blocked), blocked
     # A genuine public target still passes.
     assert config_module.authorisation_error("example.com") is None
 
@@ -313,7 +336,8 @@ def test_scan_roundtrip_and_diff(db):
 
     second = ScanResult(domain="example.com", assets=[], findings=[
         Finding(category="port", title="Redis open", severity=Severity.CRITICAL, description=""),
-    ])
+    ], email_security=EmailSecurity(domain="example.com", spf_record="v=spf1 -all",
+        dmarc_record="v=DMARC1; p=reject", query_outcomes={"spf": "EXISTS", "dmarc": "EXISTS", "mx": "ABSENT"}))
     second_id = database.save_scan(second, "ref-1", db)
 
     assert database.get_scan(first_id, db)["finding_count"] == 2
@@ -332,18 +356,18 @@ def test_missing_scan_returns_none(db):
 def test_wildcard_san_covers_single_label_subdomain():
     from reconai.scanners.tls import _san_covers_host
 
-    assert _san_covers_host(["*.example.com"], "www.example.com", None) is True
-    assert _san_covers_host(["*.example.com"], "example.com", None) is False
+    assert _san_covers_host(["*.example.com"], "www.example.com") is True
+    assert _san_covers_host(["*.example.com"], "example.com") is False
     # A wildcard covers exactly one label, not two.
-    assert _san_covers_host(["*.example.com"], "a.b.example.com", None) is False
+    assert _san_covers_host(["*.example.com"], "a.b.example.com") is False
 
 
-def test_exact_san_and_cn_fallback():
+def test_service_identity_uses_san_and_never_common_name():
     from reconai.scanners.tls import _san_covers_host
 
-    assert _san_covers_host(["example.com", "www.example.com"], "www.example.com", None) is True
-    assert _san_covers_host([], "a.example.com", "CN=a.example.com") is True
-    assert _san_covers_host(["other.com"], "a.example.com", "CN=other.com") is False
+    assert _san_covers_host(["example.com", "www.example.com"], "www.example.com") is True
+    assert _san_covers_host([], "a.example.com") is False
+    assert _san_covers_host(["other.com"], "a.example.com") is False
 
 
 def test_certspotter_parser_filters_scope():
@@ -376,7 +400,7 @@ def test_redirect_everywhere_is_not_evidence_of_exposed_files():
         for path, tech, conf, marker in _PATH_SIGNATURES
     ]
     detected = [
-        t for path, tech, conf, marker, status, body in results
+        tech for path, tech, conf, marker, status, body in results
         if status == 200 and re.search(marker, body, re.I)
     ]
     assert detected == []
@@ -452,11 +476,84 @@ def test_dmarc_tags_are_case_insensitive():
     assert not [p for p in problems if "missing required" in p]
 
 
-def test_dmarc_pct_zero_is_not_treated_as_enforcement():
+def test_dmarc_pct_is_ignored_by_current_standard():
     from reconai.scanners.email_security import _parse_dmarc
 
-    _tags, problems = _parse_dmarc("v=DMARC1; p=reject; pct=0")
-    assert any("pct=0" in p for p in problems)
+    tags, problems = _parse_dmarc("v=DMARC1; p=reject; pct=0")
+    assert tags["p"] == "reject"
+    assert "pct" in tags  # Unknown/removed tags do not change enforcement posture.
+    assert not any("pct" in p.lower() for p in problems)
+
+
+def test_dmarc_version_must_be_exact_and_first():
+    from reconai.scanners.email_security import _is_dmarc_record, _parse_dmarc
+
+    assert _is_dmarc_record("v=DMARC1; p=reject")
+    for record in (
+        "v=DMARC10; p=reject",
+        "v=dmarc1; p=reject",
+        "p=reject; v=DMARC1",
+    ):
+        assert not _is_dmarc_record(record), record
+        assert not _parse_dmarc(record)[0], record
+
+
+def test_dmarc_test_mode_softens_effective_policy():
+    from reconai.scanners.email_security import _parse_dmarc
+
+    tags, problems = _parse_dmarc("v=DMARC1; p=reject; t=y")
+    assert tags["p"] == "reject"  # Preserve what the owner actually published.
+    assert any("effective quarantine" in p for p in problems)
+
+
+def test_dmarc_missing_policy_defaults_to_monitoring():
+    from reconai.scanners.email_security import _parse_dmarc
+
+    tags, _problems = _parse_dmarc("v=DMARC1; rua=mailto:reports@example.com")
+    assert tags["p"] == "none"
+
+
+def test_dmarc_test_mode_is_exposed_as_effective_scanner_policy(monkeypatch):
+    import reconai.scanners.email_security as es
+
+    async def fake_txt(_resolver, name):
+        if name.startswith("_dmarc."):
+            return ["v=DMARC1; p=reject; t=y"]
+        return ["v=spf1 -all"]
+
+    async def fake_mx(_resolver, _domain):
+        return ["mx.example.com"]
+
+    monkeypatch.setattr(es, "_resolve_txt", successful_dns_fixture(fake_txt))
+    monkeypatch.setattr(es, "_resolve_mx", successful_dns_fixture(fake_mx))
+    result = asyncio.run(es.analyse_email_security("example.com"))
+
+    assert result.dmarc_policy == "reject"
+    assert result.dmarc_effective_policy == "quarantine"
+    finding = next(
+        f for f in analyzer.analyse_email(result) if "test mode" in f.description.lower()
+    )
+    assert finding.severity == Severity.MEDIUM
+
+
+def test_multiple_dmarc_records_are_discarded(monkeypatch):
+    import reconai.scanners.email_security as es
+
+    async def fake_txt(_resolver, name):
+        return ["v=DMARC1; p=reject", "v=DMARC1; p=none"] if name.startswith("_dmarc.") else []
+
+    async def fake_mx(_resolver, _domain):
+        return []
+
+    monkeypatch.setattr(es, "_resolve_txt", successful_dns_fixture(fake_txt))
+    monkeypatch.setattr(es, "_resolve_mx", successful_dns_fixture(fake_mx))
+    result = asyncio.run(es.analyse_email_security("example.com"))
+
+    assert result.dmarc_record is None
+    assert result.dmarc_policy is None
+    assert any("Multiple DMARC records" in problem for problem in result.problems)
+    assert not any("No DMARC record" in f.title for f in analyzer.analyse_email(result))
+    assert any("Multiple DMARC" in f.description for f in analyzer.analyse_email(result))
 
 
 def test_spf_counts_mechanisms_not_tokens():
@@ -479,6 +576,42 @@ def test_spf_redirect_is_not_flagged_as_missing_policy():
     assert not [p for p in problems if "no '~all'" in p]
 
 
+def test_spf_version_boundary_and_redirect_lookup_count():
+    from reconai.scanners.email_security import _is_spf_record, _parse_spf
+
+    assert not _is_spf_record("v=spf10 -all")
+    assert not _is_spf_record("v=spf1x -all")
+    _present, _all, problems = _parse_spf("v=spf1 " + " ".join(
+        ["include:a.example"] * 10 + ["redirect=b.example"]
+    ))
+    assert any("11 DNS-resolving mechanisms" in problem for problem in problems)
+
+
+def test_spf_lookalike_tokens_and_neutral_all_are_not_misread():
+    from reconai.scanners.email_security import _parse_spf
+
+    _present, uses_all, problems = _parse_spf("v=spf1 apple ?all")
+    assert not uses_all
+    assert any("no '~all' or '-all'" in problem for problem in problems)
+
+
+def test_spf_multiple_records_are_reported_as_permerror(monkeypatch):
+    import reconai.scanners.email_security as es
+
+    async def fake_txt(_resolver, name):
+        return ["v=spf1 -all", "v=spf1 +all"] if not name.startswith("_dmarc.") else []
+
+    async def fake_mx(_resolver, _domain):
+        return []
+
+    monkeypatch.setattr(es, "_resolve_txt", successful_dns_fixture(fake_txt))
+    monkeypatch.setattr(es, "_resolve_mx", successful_dns_fixture(fake_mx))
+    result = asyncio.run(es.analyse_email_security("example.com"))
+    assert not result.spf_valid
+    assert any("Multiple SPF records" in problem for problem in result.problems)
+    assert any("Multiple SPF records" in f.description for f in analyzer.analyse_email(result))
+
+
 def test_unrelated_txt_record_does_not_mask_missing_dmarc(monkeypatch):
     """REGRESSION: a google-site-verification TXT at _dmarc.<domain> used to
     satisfy the DMARC check and silently erase the tool's flagship finding."""
@@ -492,8 +625,8 @@ def test_unrelated_txt_record_does_not_mask_missing_dmarc(monkeypatch):
     async def fake_mx(resolver, domain):
         return []
 
-    monkeypatch.setattr(es, "_resolve_txt", fake_txt)
-    monkeypatch.setattr(es, "_resolve_mx", fake_mx)
+    monkeypatch.setattr(es, "_resolve_txt", successful_dns_fixture(fake_txt))
+    monkeypatch.setattr(es, "_resolve_mx", successful_dns_fixture(fake_mx))
 
     result = asyncio.run(es.analyse_email_security("example.com"))
     assert result.dmarc_record is None, "unrelated TXT must not be read as DMARC"
@@ -578,7 +711,7 @@ def test_not_yet_valid_certificate_is_flagged():
     from datetime import datetime, timedelta, timezone
 
     from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID
 
@@ -637,11 +770,12 @@ def test_spf_permerror_problem_is_not_silently_dropped():
     assert any(f.severity == Severity.MEDIUM for f in findings)
 
 
-def test_dmarc_pct_problem_reaches_the_report():
+def test_dmarc_test_mode_produces_actionable_finding():
     findings = analyzer.analyse_email(EmailSecurity(
         domain="example.com", spf_record="v=spf1 -all", spf_valid=True, spf_all_mechanism=True,
-        dmarc_record="v=DMARC1; p=reject; pct=0; rua=mailto:a@b.com", dmarc_policy="reject",
-        mx_records=["mx.example.com"],
-        problems=["DMARC 'pct=0' means the policy applies to no messages at all."],
+        dmarc_record="v=DMARC1; p=reject; t=y", dmarc_policy="reject",
+        dmarc_effective_policy="quarantine", mx_records=["mx.example.com"],
+        problems=["DMARC test mode (t=y) softens p=reject to an effective quarantine policy."],
     ))
-    assert any("pct" in f.description for f in findings)
+    assert any("test mode" in finding.description.lower() for finding in findings)
+    assert all("pct=100" not in (finding.remediation or "") for finding in findings)

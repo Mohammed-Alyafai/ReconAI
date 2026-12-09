@@ -1,0 +1,71 @@
+/* Saved assessment context and three purpose-based navigation groups. */
+.assessment-summary { flex-shrink:0; padding:12px 24px; border-bottom:1px solid var(--rc-divider); background:var(--rc-canvas); }
+.assessment-summary-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+#workspace-target { font-size:15px; overflow-wrap:anywhere; min-width:0; }
+.back-to-history { flex-shrink:0; padding:6px 8px; min-height:32px; font-size:11px; color:var(--rc-action); background:transparent; border:1px solid var(--rc-control-border); border-radius:var(--rc-radius-control); }
+.assessment-metadata { display:flex; flex-wrap:wrap; gap:8px 24px; margin:8px 0 0; }
+.assessment-metadata div { display:flex; gap:6px; align-items:baseline; min-width:0; }
+.assessment-metadata dt { font-size:10px; color:var(--rc-text-secondary); }
+.assessment-metadata dd { font-size:11px; margin:0; color:var(--rc-text); overflow-wrap:anywhere; }
+html[data-ui-theme="reconai"] .assessment-navigation { padding:10px 24px; }
+.assessment-sections { gap:18px; }
+.workspace-nav-group { flex:1 0 auto; border-right:1px solid var(--rc-divider); padding-right:16px; }
+.workspace-nav-group:last-child { border:0; padding-right:0; }
+.workspace-group-actions { display:flex; gap:4px; }
+.workspace-nav-group .assessment-nav-label { margin-bottom:4px; text-transform:uppercase; }
+html[data-ui-theme="reconai"] .assessment-sections button { padding:6px 8px; min-height:34px; font-size:11px; gap:5px; }
+.assessment-sections .nav-icon { display:none; }
+@media(max-width:950px) {
+  .assessment-summary { padding:10px 12px; }
+  .assessment-summary-heading { align-items:flex-start; }
+  #workspace-target { font-size:13px; }
+  .back-to-history { font-size:10px; }
+  .assessment-metadata { gap:4px 14px; }
+  html[data-ui-theme="reconai"] .assessment-navigation { padding:8px 12px; }
+}
+
+@media(max-width:950px) {
+  html[data-ui-theme="reconai"] body:is([data-section="paths"],[data-section="explorer"],[data-section="impact"]) #inspector { overflow-y:auto; }
+  html[data-ui-theme="reconai"] body:is([data-section="paths"],[data-section="explorer"],[data-section="impact"]) #dashboard-content { flex:0 0 auto; overflow:visible; min-height:180px; }
+}
+
+/* Keep permission confirmation compact and keyboard accessible. */
+#scan-modal label[for="modal-permission"] { display:flex; align-items:flex-start; gap:10px; font-size:13px; line-height:1.5; cursor:pointer; }
+#scan-modal #modal-permission { width:18px; height:18px; min-height:18px; flex:0 0 18px; padding:0; margin:1px 0 0; }
+
+.assessment-shortcuts { margin-bottom:12px; }
+.assessment-shortcuts .scan-item { width:100%; }
+.assessment-shortcuts nav { display:flex; flex-wrap:wrap; gap:8px 12px; padding:8px 12px; }
+.assessment-shortcuts nav a { color:inherit; font-size:12px; text-underline-offset:3px; }
+.assessment-shortcuts nav a:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+
+/* Assessment library: match the current workspace rather than legacy overlays. */
+html[data-ui-theme="reconai"] #sidebar {
+ color-scheme:light; --ink:#203a32; --muted:#58665e; --quiet:#58665e; --line:#dce1d7; --acid:#295e45;
+ --rc-text:#203a32; --rc-text-secondary:#58665e; --rc-surface:#fff; --rc-canvas:#fbfaf7;
+ color:#203a32; background:#fbfaf7; border-color:#dce1d7; box-shadow:0 16px 48px #203a3226;
+ width:min(420px,calc(100vw - 28px)); backdrop-filter:none;
+}
+html[data-ui-theme="reconai"] #sidebar .drawer-heading { background:#fbfaf7; color:#203a32; padding:20px; }
+html[data-ui-theme="reconai"] #sidebar :is(.drawer-close,input,select,button) { color:#203a32; border-color:#bec9bb; }
+html[data-ui-theme="reconai"] #sidebar .drawer-close { background:#edf1e7; }
+html[data-ui-theme="reconai"] #sidebar :is(input,select) { background:#fff; min-height:42px; }
+html[data-ui-theme="reconai"] #sidebar .assessment-shortcuts { margin:8px 0 16px; border:1px solid #dce1d7; border-radius:10px; background:#fff; overflow:hidden; }
+html[data-ui-theme="reconai"] #sidebar .scan-item { padding:14px; border-radius:0; }
+html[data-ui-theme="reconai"] #sidebar .scan-item b { font-size:14px; }
+html[data-ui-theme="reconai"] #sidebar .scan-item:is(:hover,.active) { background:#edf3e4; border-color:#8d9f84; }
+html[data-ui-theme="reconai"] #sidebar :is(.meta,.section-caption,.queue-job-state,.queue-job-state b,.sidebar-foot) { color:#58665e; font-size:12px; }
+html[data-ui-theme="reconai"] #sidebar .assessment-shortcuts nav { padding:10px 14px; border-top:1px solid #dce1d7; }
+html[data-ui-theme="reconai"] #sidebar .assessment-shortcuts nav a { color:#295e45; min-height:28px; display:inline-flex; align-items:center; }
+html[data-ui-theme="reconai"] #sidebar :is(.queue-section,.recent-job,.queue-job) { background:#f0f3eb; border-color:#dce1d7; color:#203a32; }
+html[data-ui-theme="reconai"] #sidebar .queue-job-heading>b { color:#203a32; font-size:13px; }
+html[data-ui-theme="reconai"] #sidebar .count-chip { background:#edf1e7; color:#405b49; }
+
+html[data-ui-theme="reconai"] body:not([data-section="explorer"]):not([data-section="paths"]):not([data-section="impact"]) #sidebar :is(.filter-section,.legend-section) { display:none; }
+html[data-ui-theme="reconai"] #sidebar :is(.filter-item label,.check-row,.legend-item,.node-key-item,.filter-subhead) { color:#58665e; }
+html[data-ui-theme="reconai"] #sidebar .btn-secondary { background:#edf1e7; color:#295e45; }
+html[data-ui-theme="reconai"] body:not([data-section="explorer"]):not([data-section="paths"]):not([data-section="impact"]) #sidebar #assessments { flex:1; min-height:180px; }
+html[data-ui-theme="reconai"] #top-bar #btn-open-assessments { background:#edf1e7; border-color:#bec9bb; color:#295e45; }
+
+html[data-ui-theme="reconai"] body:not([data-section="explorer"]):not([data-section="paths"]):not([data-section="impact"]) #sidebar #assessments { display:flex; flex-direction:column; }
+html[data-ui-theme="reconai"] body:not([data-section="explorer"]):not([data-section="paths"]):not([data-section="impact"]) #sidebar #scan-list { max-height:none; min-height:0; flex:1; align-content:start; }

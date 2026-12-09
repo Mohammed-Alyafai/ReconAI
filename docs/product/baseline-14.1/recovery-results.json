@@ -1,0 +1,79 @@
+{
+  "status": "PASS",
+  "source_modified": false,
+  "source_sha256": "b702907fbc52073c68f3b1009e97bea6fa4fce35b76a6ee34e948c0097446028",
+  "schema_versions": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "integrity_check": "ok",
+  "foreign_key_check": [],
+  "preserved_rows": {
+    "schema_migrations": 9,
+    "scans": 2,
+    "scan_observations": 2,
+    "jobs": 0,
+    "assets": 2,
+    "findings": 3,
+    "technologies": 2,
+    "cve_cache": 0,
+    "analysis_outcomes": 2,
+    "users": 1,
+    "user_sessions": 1,
+    "approved_scopes": 0,
+    "audit_events": 3,
+    "login_limits": 0,
+    "observations": 2,
+    "footprint_organizations": 1,
+    "footprint_targets": 1,
+    "footprint_assets": 3,
+    "footprint_memberships": 3,
+    "footprint_observations": 6,
+    "footprint_relationships": 3,
+    "footprint_evidence": 12,
+    "footprint_events": 9,
+    "exposure_services": 4,
+    "vulnerability_intelligence": 2,
+    "intelligence_assessments": 2,
+    "intelligence_cache": 0,
+    "ai_analysis_versions": 2,
+    "ai_analysis_tasks": 0
+  },
+  "backup_restore_repeat_initialization": "PASS",
+  "reports": [
+    {
+      "type": "executive",
+      "file": "ReconAI_demo.example.test_Executive_2026-10-02_2_ed4af44d.pdf",
+      "pages": 8,
+      "bytes": 58098,
+      "generation_ms": 695.9
+    },
+    {
+      "type": "technical",
+      "file": "ReconAI_demo.example.test_Technical_2026-10-02_2_d16ff23a.pdf",
+      "pages": 21,
+      "bytes": 85656,
+      "generation_ms": 1570.07
+    }
+  ],
+  "elapsed_seconds": 2.993,
+  "artifact_directory": "C:\\Users\\mooda\\Documents\\New project\\phase14-1-evidence\\recovery-drill",
+  "scope": "Source read-only; restore/upgrade and synthetic reporting on isolated copies. No network or cloud calls.",
+  "legacy_upgrade": {
+    "status": "PASS",
+    "source_sha256": "42f67cde08aaa4db17432058fdd3521a7199a1dfd4afe740ca486d6b49226302",
+    "source_modified": false,
+    "from_schema": 8,
+    "to_schema": 9,
+    "saved_ai_payload_preserved": true
+  },
+  "archive_matches_tested_source": true,
+  "archive_entries": 234
+}

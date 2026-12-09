@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" data-ui-theme="reconai"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ReconAI · Secure workspace</title><link rel="stylesheet" href="{{ url_for('static', filename='css/governance.css') }}">{% include '_foundations.html' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/entry-and-consistency.css', v='entry-final-1') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/motion-enhancements.css', v='motion-1') }}"></head>
+<body class="auth-body"><main class="auth-layout">
+  <section class="auth-story">
+    <a class="wordmark" href="/">R<span>RECONAI</span></a>
+    <div class="entry-introduction">
+      <h1>Assessment<br><em>workspace</em></h1>
+      <p>Open a saved scan to see which services responded and what changed since the previous assessment.</p>
+    </div>
+  </section>
+  <section class="auth-card" aria-labelledby="auth-title">
+    <h2 id="auth-title">{{ 'Create your administrator' if screen == 'setup' else 'Access restricted' if screen == 'denied' else 'Welcome back' }}</h2>
+    {% if screen == 'setup' %}<p>Create the first account on this computer. You can use it to run the local workspace yourself.</p>{% elif screen != 'denied' %}<p>Sign in to open your assessments.</p>{% endif %}
+    {% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
+    {% if screen != 'denied' %}
+      {% if auth_mode == 'oidc' %}<a class="primary" href="/auth/oidc/login">Continue with organization sign-in <span aria-hidden="true">↗</span></a>
+      {% else %}<form method="post" action="{{ '/auth/setup' if screen == 'setup' else '/auth/login' }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="username">Username</label><input id="username" name="username" required minlength="3" maxlength="64" autocomplete="username" autofocus><label for="password">Password</label><input id="password" name="password" type="password" required {% if screen == 'setup' %}minlength="12"{% endif %} maxlength="256" autocomplete="{{ 'new-password' if screen == 'setup' else 'current-password' }}">{% if screen == 'setup' %}<small>At least 12 characters. Use a unique passphrase.</small>{% endif %}<button class="primary" type="submit">{{ 'Create administrator & open workspace' if screen == 'setup' else 'Sign in' }} <span aria-hidden="true">→</span></button></form>{% endif %}
+    {% endif %}
+    {% if screen == 'denied' %}<a href="/">Return to workspace</a>{% endif %}
+  </section></main></body></html>

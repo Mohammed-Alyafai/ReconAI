@@ -1,0 +1,17 @@
+{
+  "scope": "Synthetic data, loopback HTTP, fresh production-only environment. Bounded Waitress run-loop hook permits controlled graceful shutdown, as in the startup regression test.",
+  "checks": [
+    {
+      "run": 1,
+      "database": "fresh synthetic",
+      "ready_auth_saved_assessment_assets_reports": "PASS"
+    },
+    {
+      "run": 2,
+      "database": "restored synthetic",
+      "ready_auth_saved_assessment_assets_reports": "PASS"
+    }
+  ],
+  "status": "PASS",
+  "saved_snapshot_preserved": true
+}

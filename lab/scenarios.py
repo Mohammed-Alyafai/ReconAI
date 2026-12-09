@@ -134,6 +134,7 @@ def _retail_scenario() -> Scenario:
     result.email_security = EmailSecurity(
         domain=domain,
         spf_record=None, spf_valid=False, spf_all_mechanism=False,
+        query_outcomes={"spf": "ABSENT", "dmarc": "ABSENT", "mx": "EXISTS"},
         dmarc_record=None, dmarc_policy=None, dmarc_subdomain_policy=None,
         mx_records=["mx.retail-demo.com"],
         problems=["No SPF record published.", "No DMARC record published — domain is spoofable."],
@@ -302,7 +303,6 @@ def _well_run_scenario() -> Scenario:
 # ---------------------------------------------------------------------------
 def _cloud_scenario() -> Scenario:
     domain = "cloud-demo.com"
-    hosts = ["cloud-demo.com", "grafana.cloud-demo.com", "k8s.cloud-demo.com"]
 
     result = ScanResult(domain=domain)
     result.assets = [

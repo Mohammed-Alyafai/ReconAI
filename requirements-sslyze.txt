@@ -1,0 +1,2 @@
+# Optional certificate checker. Install into .venv/sslyze, independently of the main environment.
+sslyze==6.3.1

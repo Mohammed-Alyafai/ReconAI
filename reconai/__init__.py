@@ -1,2 +1,2 @@
 """ReconAI - AI-powered external attack surface intelligence."""
-__version__ = "0.1.0"
+from reconai.version import __version__  # noqa: F401 — single source in reconai/version.py
