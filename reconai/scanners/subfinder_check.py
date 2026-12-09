@@ -11,7 +11,6 @@ The tool is optional. When it is not installed the scan runs exactly as
 before and the comparison is reported as "unavailable".
 """
 import asyncio
-import math
 import os
 import shutil
 from pathlib import Path
@@ -21,6 +20,23 @@ from reconai.scanners.subdomains import _VALID_HOST
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 MAX_NAMES = 2000
 SOURCE_TIMEOUT_SECONDS = 20   # subfinder -timeout: per passive source
+# subfinder prints its names only when it finishes (measured 10 Dec 2026:
+# every name arrived at the very end, after 43-77 s for nmap.org). If ReconAI
+# kills it first, the comparison gets nothing. So subfinder's own -max-time
+# (whole minutes) is kept GRACE_SECONDS below ReconAI's budget: subfinder then
+# stops itself and still prints what it found.
+GRACE_SECONDS = 10
+MAX_BUDGET_SECONDS = 70
+
+
+def budget_for(scan_deadline):
+    """Seconds ReconAI waits for subfinder: 40% of the deadline, 15-70 s."""
+    return max(15.0, min(float(MAX_BUDGET_SECONDS), float(scan_deadline) * 0.4))
+
+
+def max_time_minutes(budget_seconds):
+    """subfinder -max-time in whole minutes, leaving GRACE_SECONDS to print."""
+    return max(1, int((float(budget_seconds) - GRACE_SECONDS) // 60))
 
 
 def executable():
@@ -68,7 +84,7 @@ async def run(domain, budget_seconds):
     budget_seconds = max(5.0, float(budget_seconds))
     args = [program, "-d", domain, "-silent", "-duc",
             "-timeout", str(SOURCE_TIMEOUT_SECONDS),
-            "-max-time", str(max(1, math.ceil(budget_seconds / 60)))]
+            "-max-time", str(max_time_minutes(budget_seconds))]
     process = await asyncio.create_subprocess_exec(
         *args, stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)

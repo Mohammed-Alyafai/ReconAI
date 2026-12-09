@@ -163,6 +163,10 @@ async def scan_host(
         raise ValueError("concurrency must be a positive whole number")
     semaphore = asyncio.Semaphore(concurrency)
     results: list[PortFinding] = []
+    # Failed probes are summarised per (address, state, reason): one line per
+    # address instead of one per port. Every port is still kept in
+    # `observations`, so no evidence is lost, only repeated error text.
+    failed: dict[tuple[str, str, str], list[int]] = {}
     if not ports:
         return results
     if addresses is None:
@@ -192,13 +196,15 @@ async def scan_host(
             except (OSError, asyncio.TimeoutError) as exc:
                 state = 'unknown' if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) else 'error'
                 reason = type(exc).__name__
-                if getattr(exc, 'errno', None) in {101, 113, 10051, 10065} or getattr(exc, 'winerror', None) in {10051, 10065}:
+                # 101/113: Linux; 10051/10065: Winsock; 1231/1232: the Windows
+                # ERROR_NETWORK_UNREACHABLE / ERROR_HOST_UNREACHABLE codes that
+                # asyncio raises (as errno 22) when there is no route, e.g. no IPv6.
+                if getattr(exc, 'errno', None) in {101, 113, 10051, 10065} or getattr(exc, 'winerror', None) in {10051, 10065, 1231, 1232}:
                     family = 'IPv6' if ':' in connect_host else 'IPv4'
                     reason = f'{family} network unreachable from this scanner; coverage incomplete'
                 if observations is not None:
                     observations.append(PortFinding(host=host, ip=connect_host, port=port, state=state, confidence=0, error=reason))
-                if errors is not None:
-                    errors.append(f'Port {port} probe on {connect_host}: {state} ({reason})')
+                failed.setdefault((connect_host, state, reason), []).append(port)
                 return
             writer.close()
             try:
@@ -239,7 +245,11 @@ async def scan_host(
                 errors.append(message)
             if observations is not None:
                 observations.append(PortFinding(host=host, ip=target, port=port, state='error', confidence=0, error=type(outcome).__name__))
-    unique = {(finding.ip, finding.port, finding.protocol): finding for finding in results}
+    if errors is not None:
+        for (address, state, reason), failed_ports in sorted(failed.items()):
+            listed = ', '.join(map(str, sorted(failed_ports)))
+            errors.append(f'{address}: {len(failed_ports)} port(s) {state} ({reason}): {listed}')
+    unique ={(finding.ip, finding.port, finding.protocol): finding for finding in results}
     return sorted(unique.values(), key=lambda f: f.port)
 
 

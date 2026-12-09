@@ -114,3 +114,19 @@ def test_missing_subfinder_is_reported_not_hidden(monkeypatch):
     result = asyncio.run(orchestrator.run_scan(ROOT, target_guard=lambda _: True,
                                                use_bruteforce=False, enrich_cves=False))
     assert result.health["subfinder"] == "unavailable"
+
+
+def test_budget_leaves_subfinder_time_to_stop_itself_and_print():
+    # subfinder prints only at the end, so its own -max-time must end first.
+    assert subfinder_check.budget_for(180) == 70          # default deadline
+    assert subfinder_check.budget_for(20) == 15           # floor
+    assert subfinder_check.budget_for(3600) == 70         # cap
+    budget = subfinder_check.budget_for(180)
+    assert subfinder_check.max_time_minutes(budget) * 60 + subfinder_check.GRACE_SECONDS <= budget
+
+
+def test_run_passes_max_time_below_the_budget(monkeypatch):
+    seen = _fake_child(monkeypatch, "print('a.example.test')")
+    asyncio.run(subfinder_check.run(ROOT, 70))
+    args = seen["args"]
+    assert args[args.index("-max-time") + 1] == "1"

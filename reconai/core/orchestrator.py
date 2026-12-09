@@ -291,9 +291,9 @@ async def _run_scan(
 
     # --- Stage 1: subdomain discovery -------------------------------------
     # subfinder (optional second source) runs alongside CT and brute force,
-    # with its own budget: about a fifth of the scan deadline, 15-60 seconds.
+    # with its own budget (see subfinder_check.budget_for): 15-70 seconds.
     subfinder_task = None
-    subfinder_budget = max(15.0, min(60.0, scan_config(CONFIG).scan_deadline * 0.2))
+    subfinder_budget = subfinder_check.budget_for(scan_config(CONFIG).scan_deadline)
     if discover_subdomains:
         if subfinder_check.executable():
             progress("discover", "subfinder (second source)")
