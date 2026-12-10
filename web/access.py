@@ -14,7 +14,7 @@ from reconai.core import governance as store
 
 # Every application endpoint is explicitly classified. New endpoints fail closed.
 READ_ENDPOINTS = {
-    "index", "list_scans", "get_scan", "compare_scan_runs", "get_graph", "list_jobs",
+    "index", "dashboard", "list_scans", "get_scan", "compare_scan_runs", "get_graph", "list_jobs",
     "get_job", "get_progress", "get_summary", "get_remediation", "explain_finding",
     "get_ai_status", "get_ai_analysis", "identity", "get_scopes", "account_page",
     "footprint_page", "footprint_targets", "get_footprint",
@@ -98,7 +98,7 @@ def install_session(token):
         store.revoke_session(previous, identity["id"] if identity else None, request_id())
     session.clear()
     session["sid"] = token
-    return redirect("/")
+    return redirect("/dashboard")
 
 
 def validate_scan_targets(domains):

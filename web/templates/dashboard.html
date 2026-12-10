@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>ReconAI · Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%230b0f17%22/><text x=%2217%22 y=%2246%22 font-size=%2244%22 font-family=%22Arial%22 font-weight=%22700%22 fill=%22%235dc9b0%22>R</text></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css', v=asset_version) }}">
+</head>
+<body data-role="{{ g.identity.role if g.identity else 'admin' }}"
+      data-nmap="{{ 1 if nmap_available else 0 }}" data-subfinder="{{ 1 if subfinder_available else 0 }}">
+<div class="app">
+  <aside class="sidebar" aria-label="Assessments">
+    <a class="brand" href="/dashboard"><span class="brand-mark">R</span><span>Recon<b>AI</b></span></a>
+    <button id="new-scan" class="btn btn-primary btn-block" type="button"><span aria-hidden="true">+</span> New scan</button>
+    <div id="job-panel" class="job-panel" hidden></div>
+    <label class="side-search"><span class="sr-only">Filter assessments</span>
+      <input id="scan-filter" type="search" placeholder="Filter scans…" autocomplete="off"></label>
+    <div class="side-label">Assessments</div>
+    <nav id="scan-list" class="scan-list" aria-label="Saved assessments"><p class="muted pad">Loading…</p></nav>
+    <div class="side-foot">
+      <button id="theme-toggle" class="btn btn-ghost btn-sm" type="button" title="Switch light / dark">◐ Theme</button>
+      <a class="btn btn-ghost btn-sm" href="/workspace" title="Previous dashboard">Classic view</a>
+      <div class="account">
+        <span class="avatar" aria-hidden="true">{{ (g.identity.display_name if g.identity else 'L')[:1]|upper }}</span>
+        <span class="account-name">{{ g.identity.display_name if g.identity else 'Local' }}<small>{{ g.identity.role if g.identity else 'admin' }}</small></span>
+        {% if g.identity %}<form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="icon-btn" type="submit" title="Sign out" aria-label="Sign out">⎋</button></form>{% endif %}
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header id="scan-header" class="scan-header"></header>
+    <nav id="tabs" class="tabs" role="tablist" aria-label="Assessment views">
+      <button role="tab" data-view="overview">Overview</button>
+      <button role="tab" data-view="map">Attack map</button>
+      <button role="tab" data-view="findings">Findings <span class="count" data-count="findings"></span></button>
+      <button role="tab" data-view="assets">Assets &amp; services</button>
+      <button role="tab" data-view="paths">Attack paths <span class="count" data-count="paths"></span></button>
+      <button role="tab" data-view="fixes">Fix plan</button>
+      <button role="tab" data-view="ai">AI analyst</button>
+      <button role="tab" data-view="changes">Changes</button>
+      <button role="tab" data-view="report">Report</button>
+    </nav>
+    <section id="view" class="view" tabindex="-1"></section>
+  </main>
+</div>
+
+<aside id="drawer" class="drawer" aria-hidden="true" aria-label="Details">
+  <div class="drawer-head"><h2 id="drawer-title">Details</h2><button class="icon-btn" data-close-drawer aria-label="Close details">✕</button></div>
+  <div id="drawer-body" class="drawer-body"></div>
+</aside>
+
+<dialog id="scan-dialog" class="dialog">
+  <form id="scan-form" method="dialog">
+    <h2>Start a new assessment</h2>
+    <p class="muted">Only scan domains you own or are allowed to test. Private and internal addresses are always blocked.</p>
+    <label>Target domain<input name="domain" required placeholder="example.com" autocomplete="off" spellcheck="false"></label>
+    <fieldset class="modes"><legend>Scan depth</legend>
+      <label><input type="radio" name="mode" value="safe"><span><b>Safe</b><small>Web ports only (80, 443, 8080, 8443)</small></span></label>
+      <label><input type="radio" name="mode" value="normal" checked><span><b>Normal</b><small>37 common ports, subdomain brute force</small></span></label>
+      <label><input type="radio" name="mode" value="full"><span><b>Full</b><small>Widest port list, slowest</small></span></label>
+    </fieldset>
+    <p class="muted small">Second opinions: Nmap {{ 'ready' if nmap_available else 'not installed' }} · subfinder {{ 'ready' if subfinder_available else 'not installed' }}</p>
+    <p id="scan-error" class="error" role="alert"></p>
+    <div class="dialog-actions"><button class="btn btn-ghost" value="cancel" formnovalidate>Cancel</button><button class="btn btn-primary" value="start">Start scan</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="{{ url_for('static', filename='js/dashboard/app.js', v=asset_version) }}"></script>
+</body>
+</html>

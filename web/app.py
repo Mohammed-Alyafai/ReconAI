@@ -220,6 +220,21 @@ def index():
     return response
 
 
+@app.route("/dashboard")
+def dashboard():
+    """Redesigned single-stylesheet dashboard; reads the same JSON API as /workspace."""
+    folder = root_path / "web" / "static"
+    assets = [folder / "css" / "dashboard.css", *sorted((folder / "js" / "dashboard").glob("*.js"))]
+    asset_version = "-".join(str(path.stat().st_mtime_ns) for path in assets if path.exists())
+    from reconai.scanners.nmap_check import executable
+    from reconai.scanners import subfinder_check
+    response = make_response(render_template(
+        "dashboard.html", asset_version=asset_version,
+        nmap_available=bool(executable()), subfinder_available=bool(subfinder_check.executable())))
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @app.route("/health/live")
 def health_live():
     """Process liveness probe; deliberately independent of external services."""
