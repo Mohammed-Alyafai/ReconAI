@@ -1,5 +1,5 @@
 /* ReconAI dashboard shell: routing (#/<scanId>/<view>), sidebar, header, jobs, map wiring. */
-import { api, apiSend, closeDrawer, esc, fmtDate, forget, isDrawerOpen, openDrawer, parseMaybe, plural, scoreColor, sevBadge, stateBadge, timeAgo, toast, kv } from "./core.js";
+import { api, apiSend, closeDrawer, esc, fmtDate, forget, isDrawerOpen, openDrawer, parseMaybe, plural, scanDepth, scoreColor, sevBadge, stateBadge, timeAgo, toast, kv } from "./core.js";
 import { buildMapData, createAttackMap, TYPE_STYLE } from "./map3d.js";
 import * as views from "./views.js";
 
@@ -112,7 +112,7 @@ function drawHeader() {
       <span><b>${(scan.findings || []).length}</b> findings${counts.critical ? ` · <b style="color:var(--critical)">${counts.critical}</b> critical` : ""}${counts.high ? ` · <b style="color:var(--high)">${counts.high}</b> high` : ""}</span><span class="sep">|</span>
       <span><b>${(scan.assets || []).length}</b> hosts</span><span class="sep">|</span>
       <span><b>${(scan.services || []).filter((s) => s.state === "open").length}</b> open ports</span>
-      ${scan.scan_policy?.mode ? `<span class="sep">|</span><span>${esc(scan.scan_policy.mode)} scan</span>` : ""}
+      ${scanDepth(scan) ? `<span class="sep">|</span><span>${esc(scanDepth(scan))} scan</span>` : ""}
     </div>`;
 }
 
@@ -197,7 +197,7 @@ function nodeDrawer(node, data) {
     ${kv([["Host", host ? esc(host) : null], ["IP", node.raw?.ip ? `<span class="mono">${esc(node.raw.ip)}</span>` : (node.raw?.ip_addresses || []).length ? `<span class="mono">${esc(node.raw.ip_addresses.join(", "))}</span>` : null],
       ["Port", node.raw?.port ? esc(node.raw.port) : null], ["Confidence", node.raw?.confidence ? esc(node.raw.confidence) : null], ["Connections", esc(node.degree)], ["On attack paths", paths.length ? esc(paths.length) : null]])}
     ${services.length ? `<div class="block"><h4>Open services</h4><div class="tech-list" style="padding:0">${services.map((s) => `<span class="tag mono">${esc(s.port)} ${esc(s.service_name || "")}</span>`).join("")}</div></div>` : ""}
-    ${related.length ? `<div class="block"><h4>Findings (${related.length})</h4><div class="list">${related.map((f) => `<div class="list-row" data-f="${esc(f.finding_id)}">${sevBadge(f.severity)}<div class="grow"><div class="title">${esc(f.title)}</div></div></div>`).join("")}</div></div>` : ""}
+    ${related.length ? `<div class="block"><h4>Findings (${related.length})</h4><div class="list">${related.map((f) => `<div class="list-row" data-f="${esc(f.finding_id)}">${sevBadge(f.severity)}<div class="grow"><div class="title">${esc(views.findingTitle(scan, f))}</div></div></div>`).join("")}</div></div>` : ""}
     ${paths.length ? `<div class="block"><h4>Attack paths through here</h4><div class="list">${paths.map(({ p, i }) => `<div class="list-row" data-p="${i}"><span class="rank">${Math.round(p.risk ?? 0)}</span><div class="grow"><div class="title">${esc(p.objective)}</div><div class="sub">Replay on map</div></div></div>`).join("")}</div></div>` : ""}`);
   const body = document.getElementById("drawer-body");
   body.querySelectorAll("[data-f]").forEach((r) => r.onclick = () => views.findingDrawer(state.ctx, scan.findings.find((f) => f.finding_id === r.dataset.f)));

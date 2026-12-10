@@ -1,9 +1,17 @@
 /* Dashboard views. Each view renders saved assessment data only; nothing is recomputed here. */
 import {
-  api, apiSend, esc, fmtDate, healthTone, kv, openDrawer, parseMaybe, plural, scoreColor, sevBadge, sevKey,
+  api, apiSend, esc, fmtDate, healthTone, kv, openDrawer, parseMaybe, plural, scanDepth, scoreColor, sevBadge, sevKey,
   sevRank, SEVERITIES, SEV_COLOR, stateBadge, toast,
 } from "./core.js";
 
+/** Readable title for CVE findings: "CVE-X in product version", taken from the saved CVE record. */
+export function findingTitle(scan, f) {
+  if (!f || f.category !== "cve" || !f.cve_id) return f?.title || "";
+  const c = (scan?.cves || []).find((x) => x.cve_id === f.cve_id && (!f.hostname || x.hostname === f.hostname));
+  const product = c ? [c.technology || c.normalized_product, c.observed_version || c.normalized_version].filter(Boolean).join(" ") : "";
+  return product ? `${f.cve_id} in ${product}` : f.title;
+}
+const fixTitle = (scan, r) => { const f = (scan.findings || []).find((x) => x.title === r.title || (r.finding_ids || []).includes(x.finding_id)); return f ? findingTitle(scan, f) : (r.title || r.action); };
 const empty = (title, text) => `<div class="empty"><h3>${esc(title)}</h3><p>${esc(text)}</p></div>`;
 const severityCounts = (findings) => {
   const c = Object.fromEntries(SEVERITIES.map((s) => [s, 0]));
@@ -46,10 +54,10 @@ export function overview(ctx, el) {
     <div class="grid cols-2" style="margin-top:16px">
       <div class="card"><div class="card-head"><h3>Fix these first</h3><a href="#" data-goto="fixes" class="hint">Full fix plan →</a></div>
         <div class="list">${fixes.length ? fixes.map((r, i) => `
-          <div class="list-row" data-fix="${i}"><span class="rank">${i + 1}</span><div class="grow"><div class="title">${esc(r.title || r.action)}</div>
+          <div class="list-row" data-fix="${i}"><span class="rank">${i + 1}</span><div class="grow"><div class="title">${esc(fixTitle(scan, r))}</div>
           <div class="sub">${esc(prettyCategory(r.category))}${r.assets_protected ? ` · protects ${plural(r.assets_protected, "asset")}` : ""}${(r.broken_paths || []).length ? ` · breaks ${plural(r.broken_paths.length, "path")}` : ""}</div></div>${r.severity ? sevBadge(r.severity) : ""}</div>`).join("")
           : findings.slice().sort((a, b) => sevRank(a.severity) - sevRank(b.severity)).slice(0, 5).map((f, i) => `
-          <div class="list-row" data-finding="${esc(f.finding_id)}"><span class="rank">${i + 1}</span><div class="grow"><div class="title">${esc(f.title)}</div><div class="sub">${esc(f.hostname || "")}</div></div>${sevBadge(f.severity)}</div>`).join("") || empty("Nothing to fix", "No findings were saved for this assessment.")}
+          <div class="list-row" data-finding="${esc(f.finding_id)}"><span class="rank">${i + 1}</span><div class="grow"><div class="title">${esc(findingTitle(scan, f))}</div><div class="sub">${esc(f.hostname || "")}</div></div>${sevBadge(f.severity)}</div>`).join("") || empty("Nothing to fix", "No findings were saved for this assessment.")}
         </div></div>
       <div class="card" id="coverage"><div class="card-head"><h3>Coverage &amp; second opinions</h3><span class="hint">What was checked</span></div>
         <div class="checks">${health.length ? health.map(([k, v]) => `<span class="name">${esc(HEALTH_NAMES[k] || k)}</span>${stateBadge(shortHealth(v), healthTone(v))}${String(v).length > 14 ? `<span class="detail">${esc(v)}</span>` : ""}`).join("") : '<span class="muted">No coverage record saved.</span>'}</div>
@@ -65,7 +73,7 @@ export function overview(ctx, el) {
           ["Most dangerous", summary?.most_dangerous_issue ? `${sevBadge(summary.most_dangerous_issue.severity)} ${esc(summary.most_dangerous_issue.title || "")}` : null],
           ["Most exposed host", summary?.most_exposed_asset ? `<b>${esc(summary.most_exposed_asset.hostname)}</b> · ${plural(summary.most_exposed_asset.finding_count, "finding")}` : null],
           ["Top attack path", topPath ? `${esc(topPath.objective)}` : null],
-          ["Scan depth", scan.scan_policy?.mode ? esc(scan.scan_policy.mode) : null],
+          ["Scan depth", scanDepth(scan) ? esc(scanDepth(scan)) : null],
           ["Duration", scan.duration_seconds ? `${Math.round(scan.duration_seconds)} s` : null],
           ["Finished", fmtDate(scan.finished_at)],
           ["Assessment ID", `<span class="mono small">${esc(scan.assessment_uid || scan.id)}</span>`],
@@ -115,7 +123,7 @@ export function findingsView(ctx, el) {
   const filtered = () => {
     const q = f.q.toLowerCase();
     return all.filter((x) => (!f.sev.size || f.sev.has(sevKey(x.severity))) && (!f.cat || x.category === f.cat) && (!f.kev || x.is_kev)
-      && (!q || [x.title, x.hostname, x.cve_id, x.description, x.category].join(" ").toLowerCase().includes(q)))
+      && (!q || [findingTitle(ctx.scan, x), x.hostname, x.cve_id, x.description, x.category].join(" ").toLowerCase().includes(q)))
       .sort((a, b) => f.dir * ({
         severity: sevRank(a.severity) - sevRank(b.severity) || (b.cvss_score ?? 0) - (a.cvss_score ?? 0),
         title: String(a.title).localeCompare(b.title), category: String(a.category).localeCompare(b.category),
@@ -126,7 +134,7 @@ export function findingsView(ctx, el) {
     const rows = filtered();
     rowsEl.innerHTML = rows.map((x) => `<tr data-id="${esc(x.finding_id)}">
       <td>${sevBadge(x.severity)}</td>
-      <td><div class="cell-title">${esc(x.title)}</div><div class="cell-sub">${esc(x.hostname || "")}${x.port ? `:${esc(x.port)}` : ""}</div></td>
+      <td><div class="cell-title">${esc(findingTitle(ctx.scan, x))}</div><div class="cell-sub">${esc(x.hostname || "")}${x.port ? `:${esc(x.port)}` : ""}</div></td>
       <td>${esc(prettyCategory(x.category))}</td>
       <td class="num">${x.cvss_score != null ? Number(x.cvss_score).toFixed(1) : "—"}</td>
       <td>${x.is_kev ? '<span class="badge kev" title="Listed in CISA Known Exploited Vulnerabilities">KEV</span> ' : ""}${x.fact_kind === "inference" ? '<span class="badge state-neutral" title="Inferred from version match, not observed directly">inferred</span>' : '<span class="badge state-neutral" title="Directly observed">observed</span>'}</td>
@@ -150,7 +158,7 @@ export function findingsView(ctx, el) {
 export function findingDrawer(ctx, f) {
   if (!f) return;
   const evidence = parseMaybe(f.evidence);
-  openDrawer(f.title, `
+  openDrawer(findingTitle(ctx.scan, f), `
     <div class="ai-meta">${sevBadge(f.severity)}${f.is_kev ? '<span class="badge kev">Known exploited (KEV)</span>' : ""}<span class="badge state-neutral">${esc(f.fact_kind === "inference" ? "Inferred" : "Observed")}</span></div>
     ${kv([["Host", esc(f.hostname || "—") + (f.port ? `:${esc(f.port)}` : "")], ["Category", esc(prettyCategory(f.category))], ["CVE", f.cve_id ? `<a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(f.cve_id)}" target="_blank" rel="noopener noreferrer">${esc(f.cve_id)} ↗</a>` : null],
       ["CVSS", f.cvss_score != null ? esc(f.cvss_score) : null], ["MITRE ATT&CK", f.mitre_technique ? esc(f.mitre_technique) : null], ["Confidence", f.confidence != null ? `${esc(f.confidence)}%` : null], ["Source", esc(f.evidence_source || "")], ["Finding ID", `<span class="mono small">${esc(f.finding_id)}</span>`]])}
@@ -247,7 +255,7 @@ export function fixesView(ctx, el) {
   el.innerHTML = `
     <div class="section-title"><h2>Fix plan</h2><span class="muted small">Ordered by how much risk each fix removes (attack paths broken, assets protected, severity).</span></div>
     <div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Action</th><th>Type</th><th class="num">Paths broken</th><th class="num">Assets protected</th><th>Residual</th></tr></thead><tbody>
-    ${items.map((x, i) => `<tr data-i="${i}"><td class="num"><span class="rank">${i + 1}</span></td><td><div class="cell-title">${esc(x.title || x.action)}</div>${x.title && x.action ? `<div class="cell-sub">${esc(x.action)}</div>` : ""}</td>
+    ${items.map((x, i) => `<tr data-i="${i}"><td class="num"><span class="rank">${i + 1}</span></td><td><div class="cell-title">${esc(fixTitle(ctx.scan, x))}</div>${x.title && x.action ? `<div class="cell-sub">${esc(x.action)}</div>` : ""}</td>
       <td>${esc(prettyCategory(x.category))}</td><td class="num">${(x.broken_paths || []).length}</td><td class="num">${x.assets_protected ?? "—"}</td>
       <td>${x.alternatives_remain ? stateBadge("other paths remain", "warn") : stateBadge("closes all linked paths", "ok")}</td></tr>`).join("")}
     </tbody></table></div>`;
@@ -345,7 +353,7 @@ export async function changesView(ctx, el) {
 }
 function changeTitle(c, x) {
   for (const r of c[x.section]?.records || []) {
-    const item = (r.current || r.baseline || [])[0];
+    const item = (r.current?.length ? r.current : r.baseline || [])[0];
     if (item && (r.identity === x.identity || item.finding_id === x.identity || item.asset_id === x.identity)) return item.title || item.hostname || item.name || x.identity;
   }
   return x.identity;
@@ -365,10 +373,17 @@ export async function reportView(ctx, el) {
       <div><button class="btn btn-primary">Download PDF</button></div>
       <p class="muted small">The report is built from this saved assessment only; nothing is scanned again.</p>
     </form></div>`;
-  el.querySelector("[data-form]").onsubmit = (e) => {
+  el.querySelector("[data-form]").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     const q = new URLSearchParams({ type: f.get("type"), classification: f.get("classification"), include_ai: f.get("include_ai") ? "1" : "0", include_history: f.get("include_history") ? "1" : "0" });
+    if (f.get("include_history")) {
+      // The report needs an explicit baseline: use the one chosen on the Changes tab, else the default.
+      const history = await api(`/api/scan/${ctx.scan.id}/history`).catch(() => null);
+      const baseline = ctx.ui.baseline || history?.default_baseline_id || (history?.entries || []).find((x) => x.id !== ctx.scan.id)?.id;
+      if (!baseline) { toast("There is no earlier scan of this target to compare with."); return; }
+      q.set("baseline", baseline);
+    }
     window.location.href = `/api/scan/${ctx.scan.id}/report?${q}`;
     toast("Preparing the PDF…");
   };

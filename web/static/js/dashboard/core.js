@@ -97,3 +97,5 @@ export function parseMaybe(value) {
   try { return JSON.parse(value); } catch { return value; }
 }
 export const plural = (n, word, many = word + "s") => `${n} ${n === 1 ? word : many}`;
+/** Saved policies keep the depth in `profile` (older saves may use `mode`). */
+export const scanDepth = (scan) => { const p = parseMaybe(scan?.scan_policy) || {}; return typeof p.profile === "string" ? p.profile : p.mode || ""; };
