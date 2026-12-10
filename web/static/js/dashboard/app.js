@@ -103,7 +103,8 @@ function drawHeader() {
   const tone = status === "COMPLETED" ? "ok" : status === "PARTIAL" ? "warn" : status === "FAILED" ? "bad" : "neutral";
   const score = summary?.security_score ?? scan.security_score;
   const counts = { critical: scan.critical_count || 0, high: scan.high_count || 0 };
-  const synthetic = (scan.errors || []).some((e) => /SYNTHETIC/i.test(e)) || /SYNTHETIC/i.test(scan.notes || "") || /SYNTHETIC/i.test(scan.authorization || "");
+  const synthetic = (scan.errors || []).some((e) => /SYNTHETIC/i.test(e)) || /SYNTHETIC/i.test(scan.notes || "") || /SYNTHETIC/i.test(scan.authorization || "")
+    || (scan.findings || []).some((f) => /^SYNTHETIC DEMO DATA/.test(f.description || "")) || /\.example$/i.test(scan.domain || "");
   el.header.innerHTML = `
     <div class="scan-title"><button class="icon-btn menu-btn" data-menu aria-label="Show assessments">☰</button><h1>${esc(scan.domain)}</h1>${stateBadge(status.toLowerCase(), tone)}${synthetic ? stateBadge("synthetic demo data", "warn") : ""}
       <span class="muted small">#${scan.id} · ${fmtDate(scan.finished_at || scan.started_at)}</span></div>

@@ -188,9 +188,39 @@ def test_partial_does_not_manufacture_clean_rating_or_change_observed_risk(polic
     partial = score(r, policy)
     assert partial['risk_score'] == good['risk_score']
     assert partial['confidence']['state'] == 'PARTIAL' and partial['rating'].startswith('Unrated')
-    assert any('DKIM' in reason for reason in partial['confidence']['reasons'])
+    # DKIM without a known selector cannot apply from outside: a limitation, not a coverage gap.
+    assert any('DKIM' in item for item in partial['confidence']['limitations'])
+    assert not any('DKIM' in reason for reason in partial['confidence']['reasons'])
     assert '2 hosts timed out' in partial['confidence']['reasons']
     assert partial['security_score'] == 100 - partial['risk_score']
+
+
+def test_partial_coverage_still_rated_when_core_checks_ran(policy):
+    r = complete(result([finding()]))
+    good = score(r, policy)
+    r.completeness['hosts'] = {'slow.example.test': {'ports': 'DEGRADED'}}
+    r.errors = ['2 ports timed out']
+    partial = score(r, policy)
+    assert partial['confidence']['state'] == 'PARTIAL' and partial['confidence']['core_complete']
+    assert partial['rating'] == good['rating'] + ' (partial coverage)'
+    assert partial['risk_score'] == good['risk_score']
+
+
+def test_not_applicable_checks_are_limitations_not_gaps(policy):
+    r = complete(result([finding()]))
+    r.completeness['hosts'] = {'mail.example.test': {'tls': 'NOT_ASSESSED', 'ports': 'COMPLETED'}}
+    r.email_security.dkim_state = 'DKIM_SELECTOR_REQUIRED'
+    bd = score(r, policy)
+    assert bd['confidence']['state'] == 'COMPLETE' and not bd['rating'].startswith('Unrated')
+    assert 'mail.example.test / tls: not applicable' in bd['confidence']['limitations']
+
+
+@pytest.mark.parametrize('core', ['ports', 'cve'])
+def test_missing_core_check_stays_unrated(policy, core):
+    r = complete(result([finding()]))
+    r.completeness['checks'][core] = 'NOT_ASSESSED'
+    assert score(r, policy)['rating'].startswith('Unrated')
+    assert engine.rating_for(85, 'PARTIAL', policy, core_complete=True) == 'Good (partial coverage)'
 
 
 def test_contributions_reconcile_asset_target_and_factors(policy):

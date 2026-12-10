@@ -143,7 +143,7 @@ def build(layout, cves, *, started, finished, dmarc):
         health={"ct": "ok", "dns": "ok", "nvd": "ok", "kev": "ok", "email": "ok",
                 "nmap": f"completed: {len(services)} agree, 0 disagree, 0 incomplete across {hosts} host(s)",
                 "subfinder": f"completed: {hosts - 2} found by both, 1 only ReconAI, 1 only subfinder"},
-        errors=[NOTE])
+        errors=[])  # the label is saved as the authorization note and on every finding
     if hasattr(result, "notes"):
         result.notes = NOTE
     # Record that every check finished on every host, as a completed real scan would.

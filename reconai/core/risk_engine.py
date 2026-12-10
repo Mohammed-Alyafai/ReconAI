@@ -87,6 +87,9 @@ def _aggregate(rows, tail, config):
 def assessment_confidence(result):
     """Coverage independent of observed risk; missing checks cannot imply PASS."""
     reasons = set()
+    # Checks that cannot apply are limitations, not gaps: a DKIM lookup needs a selector name that an
+    # outside scan cannot know, and a host without the service has nothing to check (NOT_ASSESSED).
+    limitations = set()
     checks = result.completeness.get('checks') or {}
     if not isinstance(checks, dict):
         reasons.add('Malformed check coverage; treated as unknown')
@@ -94,14 +97,18 @@ def assessment_confidence(result):
     expected = {'dns', 'ports', 'http', 'tls', 'technology', 'email', 'cve', 'dkim'}
     for name in sorted(expected | (set(checks) - {'ai'})):
         state = str(checks.get(name) or 'UNKNOWN')
-        if state not in {'COMPLETED', 'PASS', 'FAIL'}:
+        if name == 'dkim' and state == 'NOT_ASSESSED':
+            limitations.add('dkim: NOT_ASSESSED')
+        elif state not in {'COMPLETED', 'PASS', 'FAIL'}:
             reasons.add(f'{name}: {state}')
     for host, states in result.completeness.get('hosts', {}).items():
         if not isinstance(states, dict):
             reasons.add(f'{host}: malformed coverage; treated as unknown')
             continue
         for check, state in states.items():
-            if isinstance(state, str) and state not in {'COMPLETED', 'PASS', 'FAIL'}:
+            if state == 'NOT_ASSESSED':
+                limitations.add(f'{host} / {check}: not applicable')
+            elif isinstance(state, str) and state not in {'COMPLETED', 'PASS', 'FAIL'}:
                 reasons.add(f'{host} / {check}: {state}')
     for service in result.services:
         if service.state in {'unknown', 'error', 'filtered'}:
@@ -122,22 +129,34 @@ def assessment_confidence(result):
             reasons.add(f'{record.cve_id}: {record.applicability} ({record.match_confidence} confidence)')
     if result.intelligence_completeness != 'COMPLETE':
         reasons.add(f'Vulnerability intelligence: {result.intelligence_completeness}')
-    if result.email_security is None or result.email_security.dkim_state == 'DKIM_SELECTOR_REQUIRED':
-        reasons.add('DKIM: NOT_ASSESSED (explicit selector required)')
+    if result.email_security is None:
+        reasons.add('Email security: NOT_ASSESSED')
+    elif result.email_security.dkim_state == 'DKIM_SELECTOR_REQUIRED':
+        limitations.add('DKIM: NOT_ASSESSED (explicit selector required)')
     reasons.update(str(error) for error in result.errors)
     if result.status != 'COMPLETED':
         reasons.add(f'Assessment state: {result.status.value if hasattr(result.status, "value") else result.status}')
     if not result.assets:
         reasons.add('No asset coverage retained')
     state = 'COMPLETE' if not reasons else 'PARTIAL' if checks or result.services else 'UNKNOWN'
-    return {'state': state, 'reasons': sorted(reasons), 'basis': 'Observed evidence only; not a guarantee of absence'}
+    # The rating can still be given with partial coverage when the core checks (ports and the
+    # vulnerability lookup) produced results; it is then labelled "(partial coverage)".
+    core = {name: str(checks.get(name) or 'UNKNOWN') for name in ('ports', 'cve')}
+    core_ok = bool(result.assets) and all(v in {'COMPLETED', 'PASS', 'FAIL', 'DEGRADED'} for v in core.values())
+    return {'state': state, 'reasons': sorted(reasons), 'limitations': sorted(limitations), 'core_checks': core,
+            'core_complete': core_ok, 'basis': 'Observed evidence only; not a guarantee of absence'}
 
 
-def rating_for(security_score, confidence, config=None):
+def rating_for(security_score, confidence, config=None, core_complete=False):
+    """COMPLETE -> band label; PARTIAL with core checks done -> 'label (partial coverage)'; else unrated."""
     config = config or load_config()
-    if confidence != 'COMPLETE':
-        return 'Unrated - incomplete assessment'
-    return next(label for minimum, label in config.ratings if security_score >= minimum)
+    label = next(label for minimum, label in config.ratings if security_score >= minimum)
+    if confidence == 'COMPLETE':
+        return label
+    if confidence == 'PARTIAL' and core_complete:
+        return f'{label} (partial coverage)'
+    return 'Unrated - incomplete assessment'
+
 
 
 def _exposure_for(finding, result, host):
@@ -214,7 +233,7 @@ def score_result(result: ScanResult, path_counts=None, *, config=None, path_cont
     return risk, {
         'version': config.engine_version, 'engine_version': config.engine_version, 'implementation_version': VERSION,
         'configuration': config.model_dump(mode='json'), 'risk_score': risk, 'security_score': security,
-        'rating': rating_for(security, confidence['state'], config), 'confidence': confidence,
+        'rating': rating_for(security, confidence['state'], config, confidence['core_complete']), 'confidence': confidence,
         'weighted': raw_risk, 'rounding_adjustment': risk - raw_risk,
         'overall_calculation': {'method': 'strongest plus bounded geometric tail', 'raw_risk': raw_risk,
                                 'asset_tail': config.asset_tail, 'target_tail': config.target_tail,

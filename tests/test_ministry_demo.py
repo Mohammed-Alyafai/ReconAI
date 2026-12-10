@@ -18,10 +18,10 @@ def test_demo_pair_is_fictional_labelled_and_shows_improvement(tmp_path):
     before, after = demo.scans()
     database.init_db(tmp_path / "demo.db")
     for scan in (before, after):
-        database.save_scan(scan, "test", db_path=tmp_path / "demo.db")  # builds the graph and paths
+        sid = database.save_scan(scan, demo.TAG, db_path=tmp_path / "demo.db")  # builds the graph and paths
+        assert database.get_scan(sid, tmp_path / "demo.db")["authorization"].startswith("SYNTHETIC DEMO DATA")
     for scan in (before, after):
         assert scan.domain == "mtt-demo.gov.example" and scan.domain.endswith(".example")
-        assert any("SYNTHETIC DEMO DATA" in e for e in scan.errors)
         assert all(f.description.startswith("SYNTHETIC DEMO DATA") for f in scan.findings)
     # The engine, not the script, decides findings and paths; the fixes must reduce both.
     assert len(after.findings) < len(before.findings)

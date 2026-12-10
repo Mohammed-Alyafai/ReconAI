@@ -449,8 +449,11 @@ class Report:
             summary += f"The most urgent issue is: {top['title']} ({where})."
         self.p(summary)
         if score.get("rating"):
-            note = (" Some checks could not be completed or did not apply (for example, DKIM needs a known selector), so no rating is given. The findings below are still valid."
-                    if "incomplete" in str(score.get("rating")).lower() else "")
+            rating = str(score.get("rating")).lower()
+            note = (" A core check (port scan or vulnerability lookup) did not run, so no rating is given. The findings below are still valid."
+                    if "incomplete" in rating else
+                    " Some checks were incomplete (for example, ports that never answered), so the rating covers what was checked."
+                    if "partial coverage" in rating else "")
             self.p(f"Saved rating: {score['rating']}.{note}", "small")
 
         self.p("What to fix first", "h2")
