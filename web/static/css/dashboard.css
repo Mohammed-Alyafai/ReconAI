@@ -335,3 +335,16 @@ body.map-focus .sidebar, body.map-focus .scan-header { display: none; }
 .issue-items td { padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: middle; }
 .issue-items tr { cursor: pointer; }
 .issue-items tr:hover { background: var(--surface-2, rgba(127,127,127,.06)); }
+
+/* AI on the overview and issue cards */
+.ai-card{border-top:3px solid var(--accent, #3f7fd0)}
+.ask-form{display:flex;gap:8px}
+.ask-form input{flex:1;min-width:0}
+.ask-suggest{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.ask-answers{display:flex;flex-direction:column;gap:12px;max-height:340px;overflow:auto}
+.ask-item{border-left:3px solid var(--border, #ccd);padding-left:10px}
+.ask-q{font-weight:600;margin:0 0 4px}
+.ask-a{margin:0 0 6px;line-height:1.5;white-space:pre-line}
+.issue-ai{margin-top:8px}
+.ai-explain{background:var(--surface-2, rgba(63,127,208,.08));border-radius:8px;padding:10px 12px}
+.ai-explain p{margin:0 0 6px;line-height:1.5}

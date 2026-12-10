@@ -570,6 +570,9 @@ def validate(payload, context):
     known_ids = set().union(*refs.values())
     known_ids.update(n for p in context['paths'] for n in p.get('node_ids', []) + p.get('edge_ids', []))
     known_hosts = set(context.get('_saved_hostnames', [])) | {context['target'].lower()} | {str(x.get('hostname', '')).lower() for k in ('findings', 'services', 'vulnerabilities') for x in context[k]}
+    # Port numbers are identifiers, not measurements: "port 21" may be written directly, but only
+    # for a port that is in this scan's saved findings or services.
+    known_ports = {str(x.get('port')) for k in ('findings', 'services') for x in context[k] if x.get('port') not in (None, '')}
     values = slots(context)
     for text in _texts(report.model_dump()):
         claim_guard.validate(text)
@@ -601,6 +604,10 @@ def validate(payload, context):
                 raise ValueError('Ungrounded hostname')
         for token in sorted(known_ids | known_hosts, key=len, reverse=True):
             scrubbed = scrubbed.replace(token, '')
+        def _ports(match):
+            numbers = re.findall(r'\d+', match.group(1))
+            return match.group(0) if any(n not in known_ports for n in numbers) else ''
+        scrubbed = re.sub(r'(?i)ports?\s+((?:\d{1,5})(?:\s*(?:,|/|and|or)\s*\d{1,5})*)', _ports, scrubbed)
         if re.search(r'\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|percent)\b', scrubbed, re.I):
             raise ValueError('Numeric claims must use exact saved-value slots')
     def unique(ids):

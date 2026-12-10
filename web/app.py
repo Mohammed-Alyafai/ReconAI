@@ -839,6 +839,72 @@ _ai_slots = threading.BoundedSemaphore(MAX_PENDING_AI_ANALYSES)
 _ai_gen_lock = threading.Lock()
 
 
+_ask_cache: dict = {}
+
+
+def _ask_provider(body):
+    """Default provider from AI_PROVIDER (.env), or an explicit choice with the usual cloud confirmation."""
+    from reconai.ai.llm import resolve_provider, resolve_selection, Unavailable
+    selection = body.get("provider")
+    try:
+        if selection is None:
+            return resolve_provider(), None
+        if selection not in ("ollama", "deepseek", "nvidia", "nvidia_mistral"):
+            return None, "Select ollama, deepseek, nvidia or nvidia_mistral."
+        if selection in ("deepseek", "nvidia", "nvidia_mistral") and body.get("cloud_confirmed") is not True:
+            return None, "Confirm sending assessment evidence to the configured cloud provider."
+        return resolve_selection(selection), None
+    except Unavailable as exc:
+        return None, str(exc)
+
+
+@app.route("/api/scan/<int:scan_id>/ask", methods=["POST"])
+def ask_scan(scan_id):
+    """Ask ReconAI: one question answered only from this saved scan (checked before it is shown)."""
+    from reconai.ai import ask as ask_mod
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Send a JSON object with a question."), 400
+    scan_data = database.get_scan(scan_id)
+    if not scan_data:
+        return jsonify(error="Scan not found"), 404
+    provider, error = _ask_provider(body)
+    if error:
+        return jsonify(error=error), 400
+    try:
+        return jsonify(ask_mod.ask(scan_data, body.get("question"), provider))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except Exception:
+        return _internal_error("Unable to answer the question.")
+
+
+@app.route("/api/scan/<int:scan_id>/explain-issue", methods=["POST"])
+def explain_issue(scan_id):
+    """Plain-language explanation of one issue card (cached per scan, issue and provider)."""
+    from reconai.ai import ask as ask_mod
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("key"), str):
+        return jsonify(error="Send a JSON object with the issue key."), 400
+    scan_data = database.get_scan(scan_id)
+    if not scan_data:
+        return jsonify(error="Scan not found"), 404
+    provider, error = _ask_provider(body)
+    if error:
+        return jsonify(error=error), 400
+    cache_key = (scan_id, body["key"], provider.name)
+    if cache_key in _ask_cache and not body.get("refresh"):
+        return jsonify(_ask_cache[cache_key])
+    try:
+        # The dashboard's grouping key may name a product slightly differently; the title is a second match.
+        answer = ask_mod.explain(scan_data, [body["key"], str(body.get("title") or "")], provider)
+    except Exception:
+        return _internal_error("Unable to explain the issue.")
+    if answer.get("status") == "answered":
+        _ask_cache[cache_key] = answer
+    return jsonify(answer)
+
+
 @app.route("/api/ai/status")
 def get_ai_status():
     """Report configured provider readiness without exposing credentials."""

@@ -34,7 +34,11 @@ Windows laptop. Supervisor: Dr. Yusuf Husain.
   (SQLite, also saves risk score, attack graph and remediation snapshots).
 - AI (`reconai/ai/`) only explains saved results. Providers: local Ollama and
   cloud NVIDIA Nemotron (both kept on purpose: privacy/cost vs. quality/speed).
-  DeepSeek may be added later.
+  DeepSeek may be added later. Default is now Nemotron (AI_PROVIDER=nvidia in .env, 10 Dec).
+- AI features (10 Dec): AI briefing on Overview (auto-generated the first time a scan is
+  opened), "Ask ReconAI" question box, and "Explain simply" on each issue card
+  (`reconai/ai/ask.py`). The model gets a size-limited evidence pack (issues, routes, fixes);
+  every answer is checked (IDs, CVEs, hosts, numbers, claim_guard) before it is shown.
 - Frontend: `web/templates/index.html` + plain JS in `web/static/js/`.
 
 ## Reliability design: two tools per scan step

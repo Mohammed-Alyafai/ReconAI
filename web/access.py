@@ -23,7 +23,7 @@ READ_ENDPOINTS = {
     "assessment_history", "historical_comparison",
     "download_report", "report_options",
 }
-WRITE_ENDPOINTS = {"start_scan", "cancel_job", "generate_ai_analysis", "review_footprint_asset"}
+WRITE_ENDPOINTS = {"start_scan", "cancel_job", "generate_ai_analysis", "review_footprint_asset", "ask_scan", "explain_issue"}
 ADMIN_ENDPOINTS = {"admin_page", "get_users", "add_user", "edit_user", "add_scope", "disable_scope", "get_audit", "add_oidc_user"}
 PUBLIC_ENDPOINTS = {"landing", "static", "health_live", "health_ready", "login_page", "password_login", "oidc_login", "oidc_callback", "setup_admin"}
 

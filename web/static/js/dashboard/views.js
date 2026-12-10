@@ -45,6 +45,7 @@ export function groupFindings(scan, list) {
   }
   return [...groups.values()].sort((a, b) => sevRank(a.worst) - sevRank(b.worst) || b.kev - a.kev || (b.cvss ?? 0) - (a.cvss ?? 0) || b.items.length - a.items.length);
 }
+const explainHtml = (r) => `<div class="ai-explain"><p>${esc(r.answer || "")}</p><div class="ai-meta">${r.source === "llm" ? stateBadge(`Explained by ${r.provider} · checked against the evidence`, "ok") : stateBadge("No checked explanation", "warn")}</div></div>`;
 const fixTitle = (scan, r) => { const f = (scan.findings || []).find((x) => x.title === r.title || (r.finding_ids || []).includes(x.finding_id)); return f ? findingTitle(scan, f) : (r.title || r.action); };
 const empty = (title, text) => `<div class="empty"><h3>${esc(title)}</h3><p>${esc(text)}</p></div>`;
 const severityCounts = (findings) => {
@@ -83,6 +84,14 @@ export function overview(ctx, el) {
         <span class="foot">on ${plural(hosts.size, "host")} · ${plural((scan.assets || []).length, "asset")} discovered</span></div>
       <div class="card kpi"><span class="label">Attack paths</span><span class="value">${mapData.paths.length}</span>
         <span class="foot">${topPath ? `Highest modelled risk <b>${Math.round(topPath.risk ?? 0)}</b>/100` : "No modelled path in this save"}</span></div>
+    </div>
+
+    <div class="grid cols-2 ai-row" style="margin-top:16px">
+      <div class="card ai-card" data-briefing><div class="card-head"><h3>🤖 AI briefing</h3><a href="#" data-goto="ai" class="hint">Full AI analysis →</a></div><div data-brief-body><div class="skeleton"></div><div class="skeleton" style="width:70%"></div></div></div>
+      <div class="card ai-card" data-askcard><div class="card-head"><h3>💬 Ask ReconAI</h3><span class="hint">Answers only from this scan's evidence</span></div>
+        <form data-ask class="ask-form"><input type="text" maxlength="400" placeholder="e.g. Which server should we fix first and why?" data-question aria-label="Question about this scan"><button class="btn btn-primary btn-sm" type="submit">Ask</button></form>
+        <div class="ask-suggest">${["Which server should we fix first?", "What is the most dangerous issue?", "Explain the top attack route simply"].map((q) => `<button class="chip" type="button" data-suggest>${esc(q)}</button>`).join("")}</div>
+        <div data-answers class="ask-answers"></div></div>
     </div>
 
     <div class="grid cols-2" style="margin-top:16px">
@@ -124,6 +133,56 @@ export function overview(ctx, el) {
   });
   const mini = el.querySelector("[data-mini]");
   if (mapData.nodes.length > 1) ctx.mountMini(mini);
+  return mountAi(ctx, el);
+}
+
+/* ---------------- AI on the overview: automatic briefing + Ask ReconAI ---------------- */
+const aiBadge = (r) => r.source === "llm" ? stateBadge(`Checked answer · ${r.provider}`, "ok") : stateBadge("No checked answer", "warn");
+function mountAi(ctx, el) {
+  const brief = el.querySelector("[data-brief-body]");
+  let timer, started = false;
+  const showBrief = async () => {
+    let r;
+    try { r = await api(`/api/scan/${ctx.scan.id}/ai-analysis`, { fresh: true }); } catch (e) { r = { status: "error", error: e.message }; }
+    if (!el.isConnected) return;
+    if (r.status === "ready" && r.analysis) {
+      const a = r.analysis;
+      brief.innerHTML = `<div class="ai-meta">${r.source === "fallback" ? stateBadge("Rule-based summary (the AI answer did not pass the evidence check)", "warn") : stateBadge(`Written by ${r.provider} · checked against the evidence`, "ok")}</div>
+        <p class="ai-summary">${esc(a.executive_summary || "")}</p>
+        ${(a.remediation_plan || []).length ? `<p class="small"><b>First step:</b> ${esc(a.remediation_plan[0].action || a.remediation_plan[0].finding_title || "")}</p>` : ""}`;
+    } else if (r.status === "pending") {
+      brief.innerHTML = `${stateBadge("Writing…", "warn")} <span class="muted small">The AI is reading this scan (1–3 minutes). You can keep working; this box updates by itself.</span><div class="skeleton" style="margin-top:12px"></div>`;
+      timer = setTimeout(showBrief, 4000);
+    } else if (r.status === "not_generated" && !started) {
+      // Automatic: the first time a scan is opened, ask the default AI for its briefing.
+      started = true;
+      try { await apiSend(`/api/scan/${ctx.scan.id}/ai-analysis`, "POST"); } catch (e) { brief.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; return; }
+      showBrief();
+    } else {
+      brief.innerHTML = `<p class="muted small">${esc(r.error || "No AI briefing yet.")}</p><button class="btn btn-sm" data-retry>Try again</button>`;
+      brief.querySelector("[data-retry]").onclick = async () => { try { await apiSend(`/api/scan/${ctx.scan.id}/ai-analysis?refresh=1`, "POST"); } catch (e) { toast(e.message); } showBrief(); };
+    }
+  };
+  showBrief();
+
+  const form = el.querySelector("[data-ask]"), input = el.querySelector("[data-question]"), answers = el.querySelector("[data-answers]");
+  const history = ctx.ui.asked ||= {};
+  const list = history[ctx.scan.id] ||= [];
+  const drawAnswers = () => {
+    answers.innerHTML = list.map((x) => `<div class="ask-item"><p class="ask-q">${esc(x.q)}</p>${x.pending ? `<div class="skeleton"></div><span class="muted small">Thinking… (about 20 seconds)</span>`
+      : `<p class="ask-a">${esc(x.r.answer)}</p><div class="ai-meta">${aiBadge(x.r)}${(x.r.cited || []).map((c) => `<span class="badge state-neutral" title="Evidence used">${esc(c.id)} · ${esc(String(c.label || "").slice(0, 40))}</span>`).join("")}</div>`}</div>`).reverse().join("");
+  };
+  const askNow = async (q) => {
+    q = q.trim(); if (!q) return;
+    const item = { q, pending: true }; list.push(item); drawAnswers(); input.value = "";
+    try { item.r = (await apiSend(`/api/scan/${ctx.scan.id}/ask`, "POST", { question: q })).body; }
+    catch (e) { item.r = { source: "none", answer: e.message, cited: [] }; }
+    item.pending = false; if (el.isConnected) drawAnswers();
+  };
+  form.onsubmit = (e) => { e.preventDefault(); askNow(input.value); };
+  el.querySelectorAll("[data-suggest]").forEach((b) => b.onclick = () => askNow(b.textContent));
+  drawAnswers();
+  return () => clearTimeout(timer);
 }
 const shortHealth = (v) => {
   const t = String(v || "");
@@ -167,6 +226,7 @@ export function findingsView(ctx, el) {
       }[f.sort]));
   };
   const groupsEl = el.querySelector("[data-groups]"), tableEl = el.querySelector("[data-table]");
+  const explained = (ctx.ui.explained ||= {})[ctx.scan.id] ||= {};
   const drawGroups = (rows) => {
     const groups = groupFindings(ctx.scan, rows);
     groupsEl.innerHTML = groups.map((g) => {
@@ -181,6 +241,7 @@ export function findingsView(ctx, el) {
           ${PLAIN_WHY[g.category] ? `<p class="issue-why">${esc(PLAIN_WHY[g.category])}</p>` : ""}
           ${g.action ? `<p class="issue-fix"><b>Fix:</b> ${esc(g.action)}</p>` : ""}
           <p class="muted small issue-hosts">${[...g.hosts].map(esc).join(" · ")}</p>
+          <div class="issue-ai" data-ai-for="${esc(g.key)}">${explained[g.key] ? explainHtml(explained[g.key]) : `<button class="btn btn-sm" data-explain>🤖 Explain simply</button>`}</div>
           ${open ? `<table class="issue-items"><tbody>${g.items.map((x) => `<tr data-id="${esc(x.finding_id)}"><td>${sevBadge(x.severity)}</td><td><div class="cell-title">${esc(findingTitle(ctx.scan, x))}</div><div class="cell-sub">${esc(x.hostname || "")}${x.port ? `:${esc(x.port)}` : ""}</div></td><td class="num">${x.cvss_score != null ? Number(x.cvss_score).toFixed(1) : "—"}</td><td>${x.is_kev ? '<span class="badge kev">KEV</span>' : ""}</td></tr>`).join("")}</tbody></table>`
             : `<button class="btn btn-sm btn-ghost" data-toggle>Show ${plural(g.items.length, "finding")}</button>`}
         </div></article>`;
@@ -206,7 +267,17 @@ export function findingsView(ctx, el) {
   el.querySelectorAll("[data-sev]").forEach((b) => b.onclick = () => { const s = b.dataset.sev; f.sev.has(s) ? f.sev.delete(s) : f.sev.add(s); b.setAttribute("aria-pressed", f.sev.has(s)); draw(); });
   el.querySelectorAll("th[data-sort]").forEach((th) => th.onclick = () => { f.dir = f.sort === th.dataset.sort ? -f.dir : 1; f.sort = th.dataset.sort; draw(); });
   rowsEl.onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) findingDrawer(ctx, all.find((x) => x.finding_id === tr.dataset.id)); };
-  groupsEl.onclick = (e) => {
+  groupsEl.onclick = async (e) => {
+    const ex = e.target.closest("[data-explain]");
+    if (ex) {
+      const card = ex.closest("[data-key]"), key = card.dataset.key, title = card.querySelector(".issue-title").textContent;
+      const box = card.querySelector("[data-ai-for]");
+      box.innerHTML = `<div class="skeleton"></div><span class="muted small">The AI is writing a plain explanation… (about 20 seconds)</span>`;
+      try { explained[key] = (await apiSend(`/api/scan/${ctx.scan.id}/explain-issue`, "POST", { key, title })).body; }
+      catch (err) { explained[key] = { source: "none", answer: err.message, cited: [] }; }
+      if (box.isConnected) box.innerHTML = explainHtml(explained[key]);
+      return;
+    }
     const tr = e.target.closest("tr[data-id]");
     if (tr) return findingDrawer(ctx, all.find((x) => x.finding_id === tr.dataset.id));
     const t = e.target.closest("[data-toggle]");
