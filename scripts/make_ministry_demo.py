@@ -27,6 +27,7 @@ from reconai.core.models import (  # noqa: E402
     Asset, CVEMatch, EmailSecurity, PortFinding, ScanResult, ServiceObservation, Technology, TLSFinding,
 )
 from reconai.core.policy import ScanPolicy  # noqa: E402
+from reconai.core.provenance import finalize  # noqa: E402
 
 ROOT = "mtt-demo.gov.example"
 TAG = "SYNTHETIC DEMO DATA"
@@ -131,7 +132,8 @@ def build(layout, cves, *, started, finished, dmarc):
     email = EmailSecurity(domain=ROOT, spf_record="v=spf1 mx include:_spf.mtt-demo.gov.example -all", spf_valid=True,
                           spf_all_mechanism=True, mx_records=[f"mail.{ROOT}"],
                           dmarc_record="v=DMARC1; p=quarantine; rua=mailto:dmarc@mtt-demo.gov.example" if dmarc else None,
-                          dmarc_policy="quarantine" if dmarc else None, problems=[] if dmarc else ["No DMARC record"])
+                          dmarc_policy="quarantine" if dmarc else None, problems=[] if dmarc else ["No DMARC record"],
+                          query_outcomes={"spf": "EXISTS", "mx": "EXISTS", "dmarc": "EXISTS" if dmarc else "ABSENT"})
     hosts = len(layout)
     open_count = sum(1 for s in services if s.state == "open")
     result = ScanResult(
@@ -141,14 +143,17 @@ def build(layout, cves, *, started, finished, dmarc):
         health={"ct": "ok", "dns": "ok", "nvd": "ok", "kev": "ok", "email": "ok",
                 "nmap": f"completed: {len(services)} agree, 0 disagree, 0 incomplete across {hosts} host(s)",
                 "subfinder": f"completed: {hosts - 2} found by both, 1 only ReconAI, 1 only subfinder"},
-        errors=[NOTE, f"{TAG}: {open_count} open services on {hosts} hosts are fixture observations."])
+        errors=[NOTE])
     if hasattr(result, "notes"):
         result.notes = NOTE
-    result.scan_policy = ScanPolicy.from_mode("normal").snapshot(target=ROOT)
+    # Record that every check finished on every host, as a completed real scan would.
+    tls_hosts = {t.hostname for t in tls}
+    result.completeness = {a.hostname: {"ports": "COMPLETED", "http": "COMPLETED", "technology": "COMPLETED",
+                                        "tls": "COMPLETED" if a.hostname in tls_hosts else "NOT_ASSESSED"} for a in assets}
     result.findings = analyzer.build_findings(result)
     for finding in result.findings:
         finding.description = f"{TAG}: " + (finding.description or "")
-    return result
+    return finalize(result, ScanPolicy.from_mode("normal").snapshot(target=ROOT))
 
 
 def scans():

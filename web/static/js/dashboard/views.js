@@ -11,6 +11,40 @@ export function findingTitle(scan, f) {
   const product = c ? [c.technology || c.normalized_product, c.observed_version || c.normalized_version].filter(Boolean).join(" ") : "";
   return product ? `${f.cve_id} in ${product}` : f.title;
 }
+/** Product + version of a CVE finding, from the saved CVE record ("" when unknown). */
+function cveProduct(scan, f) {
+  const c = (scan?.cves || []).find((x) => x.cve_id === f.cve_id && (!f.hostname || x.hostname === f.hostname));
+  return c ? [c.technology || c.normalized_product, c.observed_version || c.normalized_version].filter(Boolean).join(" ") : "";
+}
+const PLAIN_WHY = {
+  cve: "This software version has publicly known security flaws. Attackers look for exactly these versions.",
+  port: "A service is reachable from the whole internet. Anyone can try to connect to it.",
+  tls: "The website's certificate has a problem, so browsers may warn visitors or the connection can be faked.",
+  email: "Email protection records are missing or weak, so others can more easily send mail pretending to be this domain.",
+  technology: "The site reveals which software it runs, which helps attackers plan.",
+};
+/** Group findings into issues: one group per outdated product version, or per repeated problem. */
+export function groupFindings(scan, list) {
+  const groups = new Map();
+  for (const f of list) {
+    let key, title, action;
+    if (f.category === "cve" && f.cve_id) {
+      const product = cveProduct(scan, f) || "Detected software";
+      key = `cve|${product}`; title = `Outdated ${product}`; action = `Upgrade ${product} to a supported, patched version.`;
+    } else {
+      const host = f.hostname || "";
+      title = (host ? String(f.title || "").replace(` on ${host}`, "").replace(host, "") : String(f.title || "")).replace(/:\s*$/, "").trim() || f.title;
+      key = `${f.category}|${title}`; action = f.remediation;
+    }
+    const g = groups.get(key) || groups.set(key, { key, title, action, category: f.category, items: [], hosts: new Set(), kev: 0, cvss: null, worst: "info" }).get(key);
+    g.items.push(f);
+    if (f.hostname) g.hosts.add(f.hostname);
+    if (f.is_kev) g.kev++;
+    if (f.cvss_score != null) g.cvss = Math.max(g.cvss ?? 0, Number(f.cvss_score));
+    if (sevRank(f.severity) < sevRank(g.worst)) g.worst = sevKey(f.severity);
+  }
+  return [...groups.values()].sort((a, b) => sevRank(a.worst) - sevRank(b.worst) || b.kev - a.kev || (b.cvss ?? 0) - (a.cvss ?? 0) || b.items.length - a.items.length);
+}
 const fixTitle = (scan, r) => { const f = (scan.findings || []).find((x) => x.title === r.title || (r.finding_ids || []).includes(x.finding_id)); return f ? findingTitle(scan, f) : (r.title || r.action); };
 const empty = (title, text) => `<div class="empty"><h3>${esc(title)}</h3><p>${esc(text)}</p></div>`;
 const severityCounts = (findings) => {
@@ -103,11 +137,12 @@ const prettyCategory = (c) => String(c || "").replace(/_/g, " ").toLowerCase().r
 export function findingsView(ctx, el) {
   const all = ctx.scan.findings || [];
   if (!all.length) { el.innerHTML = empty("No findings", "This assessment saved no findings. Check coverage on the Overview to see what was assessed."); return; }
-  const f = ctx.ui.findings ||= { q: "", sev: new Set(), cat: "", kev: false, sort: "severity", dir: 1 };
+  const f = ctx.ui.findings ||= { q: "", sev: new Set(), cat: "", kev: false, sort: "severity", dir: 1, mode: "grouped", open: new Set() };
   const counts = severityCounts(all);
   const categories = [...new Set(all.map((x) => x.category).filter(Boolean))].sort();
   el.innerHTML = `
-    <div class="section-title"><h2>Findings</h2><span class="muted small">Click a row for evidence and the fix.</span></div>
+    <div class="section-title"><h2>Findings</h2><span class="muted small">"By issue" puts each problem on one card with every affected host inside. Click a row for evidence and the fix.</span>
+      <div class="seg" role="group" aria-label="Findings layout"><button class="chip" data-mode="grouped" aria-pressed="${f.mode === "grouped"}">By issue</button><button class="chip" data-mode="list" aria-pressed="${f.mode === "list"}">Full list</button></div></div>
     <div class="toolbar">
       <input type="search" placeholder="Search title, host, CVE…" value="${esc(f.q)}" data-q>
       ${SEVERITIES.filter((s) => counts[s]).map((s) => `<button class="chip" data-sev="${s}" aria-pressed="${f.sev.has(s)}"><span class="dot" style="background:${SEV_COLOR[s]}"></span>${s} ${counts[s]}</button>`).join("")}
@@ -115,7 +150,8 @@ export function findingsView(ctx, el) {
       <button class="chip" data-kev aria-pressed="${f.kev}">Known exploited only</button>
       <button class="btn btn-sm btn-ghost" data-csv>Export CSV</button>
     </div>
-    <div class="table-wrap"><table><thead><tr>
+    <div data-groups class="issues"></div>
+    <div class="table-wrap" data-table><table><thead><tr>
       <th data-sort="severity">Severity</th><th data-sort="title">Finding</th><th data-sort="category">Category</th><th data-sort="cvss" class="num">CVSS</th><th>Signals</th><th data-sort="confidence" class="num">Confidence</th>
     </tr></thead><tbody data-rows></tbody></table></div>
     <p class="muted small" data-shown></p>`;
@@ -130,8 +166,31 @@ export function findingsView(ctx, el) {
         cvss: (b.cvss_score ?? -1) - (a.cvss_score ?? -1), confidence: (b.confidence ?? 0) - (a.confidence ?? 0),
       }[f.sort]));
   };
+  const groupsEl = el.querySelector("[data-groups]"), tableEl = el.querySelector("[data-table]");
+  const drawGroups = (rows) => {
+    const groups = groupFindings(ctx.scan, rows);
+    groupsEl.innerHTML = groups.map((g) => {
+      const open = f.open.has(g.key) || g.items.length === 1;
+      return `<article class="issue" style="--sev:${SEV_COLOR[g.worst]}" data-key="${esc(g.key)}">
+        <button class="issue-head" data-toggle aria-expanded="${open}">
+          ${sevBadge(g.worst)}
+          <span class="issue-title">${esc(g.title)}</span>
+          <span class="issue-meta">${g.kev ? '<span class="badge kev" title="Listed in CISA Known Exploited Vulnerabilities">KEV</span>' : ""}${g.category === "cve" ? `<span>${plural(g.items.length, "CVE")}</span>` : ""}<span>${plural(g.hosts.size || 1, "host")}</span>${g.cvss != null ? `<span>CVSS up to ${g.cvss.toFixed(1)}</span>` : ""}<span class="chev">${open ? "▾" : "▸"}</span></span>
+        </button>
+        <div class="issue-body">
+          ${PLAIN_WHY[g.category] ? `<p class="issue-why">${esc(PLAIN_WHY[g.category])}</p>` : ""}
+          ${g.action ? `<p class="issue-fix"><b>Fix:</b> ${esc(g.action)}</p>` : ""}
+          <p class="muted small issue-hosts">${[...g.hosts].map(esc).join(" · ")}</p>
+          ${open ? `<table class="issue-items"><tbody>${g.items.map((x) => `<tr data-id="${esc(x.finding_id)}"><td>${sevBadge(x.severity)}</td><td><div class="cell-title">${esc(findingTitle(ctx.scan, x))}</div><div class="cell-sub">${esc(x.hostname || "")}${x.port ? `:${esc(x.port)}` : ""}</div></td><td class="num">${x.cvss_score != null ? Number(x.cvss_score).toFixed(1) : "—"}</td><td>${x.is_kev ? '<span class="badge kev">KEV</span>' : ""}</td></tr>`).join("")}</tbody></table>`
+            : `<button class="btn btn-sm btn-ghost" data-toggle>Show ${plural(g.items.length, "finding")}</button>`}
+        </div></article>`;
+    }).join("") || empty("No match", "No findings match these filters.");
+    el.querySelector("[data-shown]").textContent = `${plural(groups.length, "issue")} from ${rows.length} of ${all.length} findings`;
+  };
   const draw = () => {
     const rows = filtered();
+    groupsEl.hidden = f.mode !== "grouped"; tableEl.hidden = f.mode === "grouped";
+    if (f.mode === "grouped") return drawGroups(rows);
     rowsEl.innerHTML = rows.map((x) => `<tr data-id="${esc(x.finding_id)}">
       <td>${sevBadge(x.severity)}</td>
       <td><div class="cell-title">${esc(findingTitle(ctx.scan, x))}</div><div class="cell-sub">${esc(x.hostname || "")}${x.port ? `:${esc(x.port)}` : ""}</div></td>
@@ -147,6 +206,13 @@ export function findingsView(ctx, el) {
   el.querySelectorAll("[data-sev]").forEach((b) => b.onclick = () => { const s = b.dataset.sev; f.sev.has(s) ? f.sev.delete(s) : f.sev.add(s); b.setAttribute("aria-pressed", f.sev.has(s)); draw(); });
   el.querySelectorAll("th[data-sort]").forEach((th) => th.onclick = () => { f.dir = f.sort === th.dataset.sort ? -f.dir : 1; f.sort = th.dataset.sort; draw(); });
   rowsEl.onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) findingDrawer(ctx, all.find((x) => x.finding_id === tr.dataset.id)); };
+  groupsEl.onclick = (e) => {
+    const tr = e.target.closest("tr[data-id]");
+    if (tr) return findingDrawer(ctx, all.find((x) => x.finding_id === tr.dataset.id));
+    const t = e.target.closest("[data-toggle]");
+    if (t) { const k = t.closest("[data-key]").dataset.key; f.open.has(k) ? f.open.delete(k) : f.open.add(k); draw(); }
+  };
+  el.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { f.mode = b.dataset.mode; el.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); });
   el.querySelector("[data-csv]").onclick = () => {
     const cols = ["severity", "title", "hostname", "port", "category", "cve_id", "cvss_score", "is_kev", "confidence", "remediation"];
     const csv = [cols.join(","), ...filtered().map((x) => cols.map((c) => `"${String(x[c] ?? "").replace(/"/g, '""')}"`).join(","))].join("\n");

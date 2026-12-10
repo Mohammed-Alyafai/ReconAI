@@ -230,14 +230,15 @@ def test_concise_saved_assessment_reports_put_decisions_on_page_one(tmp_path):
         first = reader.pages[0].extract_text()
         assert len(reader.pages) <= page_budget
         assert saved["assessment"]["domain"] in first
-        for phrase in ("Classroom example", "What did we find?", "nginx 1.24", "What should the owner do?",
-                       "What is still unknown?", "supplier's notice", "website certificate"):
+        # Page one is the plain-language summary: numbers, the issues to fix first and the top product.
+        for phrase in ("Classroom example", "At a glance", "Security score", "What to fix first", "nginx 1.24"):
             assert phrase in first
+        assert "How to read this report" in body and "supplier's notice" in body
         assert "candidate_paths_considered" not in body
         if kind == "technical":
             assert "Technical evidence appendix" in body and "Port checks" in body
         else:
-            assert len(reader.pages) == 1
+            assert len(reader.pages) <= 2
             assert "Priority Score" not in body and "MITRE" not in body
 
 

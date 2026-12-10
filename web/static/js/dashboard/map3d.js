@@ -28,6 +28,60 @@ const ICON_FOR = { host: "SUBDOMAIN", internet: "internet" };
 const STRUCTURAL = new Set(["SUBDOMAIN_OF", "RESOLVES_TO", "HOSTS", "RELATED_TO", "shared_host"]);
 const RISK_EDGES = new Set(["HAS_FINDING", "AFFECTED_BY", "USES", "RUNS", "EXPOSES"]);
 const style = (t) => TYPE_STYLE[t] || TYPE_STYLE.host;
+/** Simple view hides the plumbing (IPs, services, ports, techniques) and joins what is left directly. */
+export const SIMPLE_HIDDEN = new Set(["IP_ADDRESS", "SERVICE", "PORT", "MITRE_TECHNIQUE"]);
+const HOST_TYPES = new Set(["SUBDOMAIN", "host", "TARGET", "DOMAIN"]);
+const endpointId = (v) => (typeof v === "object" && v ? v.id : v);
+
+/** Links for the simple view: every pair of kept nodes joined through hidden nodes only. */
+export function contractedLinks(nodes, links, keepNode = (n) => !SIMPLE_HIDDEN.has(n.type)) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const keep = (n) => n && keepNode(n);
+  // A weakness already wired directly to a kept node (e.g. its software) needs no extra shortcut.
+  const anchored = new Set();
+  for (const l of links) {
+    const a = byId.get(endpointId(l.source)), b = byId.get(endpointId(l.target));
+    if (keep(a) && keep(b)) for (const x of [a, b]) if (["VULNERABILITY", "SECURITY_FINDING"].includes(x.type)) anchored.add(x.id);
+  }
+  const allowed = (hi, lo) => {
+    if (hi.type === "internet") return HOST_TYPES.has(lo.type);              // internet -> hosts only
+    if (!HOST_TYPES.has(hi.type)) return false;                              // shortcuts always start at a host
+    if (["VULNERABILITY", "SECURITY_FINDING"].includes(lo.type)) return !anchored.has(lo.id);
+    return lo.type === "TECHNOLOGY" || HOST_TYPES.has(lo.type);
+  };
+  const adj = new Map();
+  for (const l of links) {
+    const a = endpointId(l.source), b = endpointId(l.target);
+    (adj.get(a) || adj.set(a, []).get(a)).push(b);
+    (adj.get(b) || adj.set(b, []).get(b)).push(a);
+  }
+  const out = new Map();
+  for (const n of nodes) {
+    if (!keep(n)) continue;
+    const seen = new Set([n.id]), queue = (adj.get(n.id) || []).map((id) => [id, 1]);
+    while (queue.length) {
+      const [id, depth] = queue.shift();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const m = byId.get(id);
+      if (!m) continue;
+      if (keep(m)) {
+        if (depth === 1) continue; // a real direct link already exists
+        const sameTier = style(n.type).tier === style(m.type).tier;
+        if (sameTier && !(HOST_TYPES.has(n.type) && HOST_TYPES.has(m.type))) continue; // avoid tech-tech noise
+        const [hi, lo] = style(n.type).tier >= style(m.type).tier ? [n, m] : [m, n];
+        if (!allowed(hi, lo)) continue;
+        const key = `${hi.id}|${lo.id}`;
+        if (out.has(key) || out.has(`${lo.id}|${hi.id}`)) continue;
+        const type = hi.type === "internet" ? "PUBLIC_ENTRY" : ["VULNERABILITY", "SECURITY_FINDING"].includes(lo.type) ? "HAS_FINDING"
+          : lo.type === "TECHNOLOGY" ? "RUNS" : sameTier ? "shared_host" : "RELATED_TO";
+        out.set(key, { id: `C:${key}`, source: hi.id, target: lo.id, type, contracted: true, structural: type === "shared_host" || type === "RELATED_TO",
+          reason: type === "shared_host" ? "Both names point to the same server." : "Joined through hidden IP / service / port nodes." });
+      } else if (depth < 4) for (const next of adj.get(id) || []) if (!seen.has(next)) queue.push([next, depth + 1]);
+    }
+  }
+  return [...out.values()];
+}
 
 /** Convert the saved /graph payload into nodes + links for the renderer. */
 export function buildMapData(payload, scan) {
@@ -122,7 +176,7 @@ function glowTexture(THREE) {
   return (glowTex = new THREE.CanvasTexture(c));
 }
 function textSprite(THREE, text, bold) {
-  const font = `${bold ? 600 : 500} 26px "Segoe UI", system-ui, sans-serif`;
+  const font = `${bold ? 600 : 500} 28px "Segoe UI", system-ui, sans-serif`;
   const c = document.createElement("canvas"), ctx = c.getContext("2d");
   ctx.font = font;
   const label = text.length > 34 ? text.slice(0, 32) + "…" : text;
@@ -133,7 +187,7 @@ function textSprite(THREE, text, bold) {
   ctx.fillStyle = "#e9eef5"; ctx.textBaseline = "middle"; ctx.fillText(label, 10, h / 2 + 1);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  sprite.scale.set(w / 6, h / 6, 1);
+  sprite.scale.set(w / 4.4, h / 4.4, 1);
   return sprite;
 }
 function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
@@ -141,23 +195,42 @@ function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
   return `rgb(${Math.round(r * f)},${Math.round(g * f)},${Math.round(b * f)})`;
 }
-const labelled = (n) => ["internet", "TARGET", "DOMAIN", "SUBDOMAIN", "host"].includes(n.type) || n.sev === "critical" && !n.inherited;
+const labelled = (n) => ["internet", "TARGET", "DOMAIN", "SUBDOMAIN", "host"].includes(n.type)
+  || (!n.inherited && n.sev && sevRank(n.sev) <= 1 && ["VULNERABILITY", "SECURITY_FINDING"].includes(n.type));
 
 /* ---------- the map ---------- */
 export async function createAttackMap(container, data, { mini = false, onSelect = () => {}, onOpen } = {}) {
   const { THREE, ForceGraph3D, ForceGraph2D } = await loadLib();
   const state = {
     mode3d: true, layered: !mini, labels: true, rotate: mini, minSev: 5, pathsOnly: false, showUnanswered: false, hidden: new Set(),
+    simple: data.typed && data.nodes.some((n) => SIMPLE_HIDDEN.has(n.type)),
     focus: null, highlightNodes: new Set(), highlightLinks: new Set(), pathIndex: -1, step: -1, playing: null,
   };
   const nodeById = new Map(data.nodes.map((n) => [n.id, n]));
   const pathNodeSet = new Set(data.paths.flatMap((p) => p.nodes));
   const pathEdgeSet = new Set(data.paths.flatMap((p) => p.edges));
-  const endpoint = (v) => (typeof v === "object" ? v.id : v);
+  const endpoint = endpointId;
+  // Short labels: "ci" instead of "ci.example.org" (the target name is shown in the header).
+  const root = data.nodes.find((n) => n.type === "TARGET" || n.type === "DOMAIN")?.name || "";
+  const short = (name) => (root && name !== root && name.endsWith("." + root) ? name.slice(0, -root.length - 1) : name);
+  const vulnCount = data.nodes.filter((n) => n.type === "VULNERABILITY").length;
+  const keepSimple = (n) => !SIMPLE_HIDDEN.has(n.type)
+    && !(n.type === "SECURITY_FINDING" && n.finding?.category === "cve") // the CVE node already stands for it
+    && (n.type !== "VULNERABILITY" || vulnCount <= 40 || pathNodeSet.has(n.id) || n.finding?.is_kev || n.raw?.is_kev || n.raw?.kev);
+  const contracted = contractedLinks(data.nodes, data.links, keepSimple);
+  const simpleNodes = data.nodes.filter(keepSimple);
+  const simpleIds = new Set(simpleNodes.map((n) => n.id));
+  const simpleLinks = [...data.links.filter((l) => simpleIds.has(endpoint(l.source)) && simpleIds.has(endpoint(l.target))), ...contracted];
+  const current = () => (state.simple ? { nodes: simpleNodes, links: simpleLinks } : { nodes: data.nodes, links: data.links });
+  const pairLink = () => {
+    const m = new Map();
+    for (const l of current().links) { const a = endpoint(l.source), b = endpoint(l.target); m.set(`${a}|${b}`, l.id); m.set(`${b}|${a}`, l.id); }
+    return m;
+  };
 
   container.innerHTML = mini ? `<div class="map-canvas"></div>` : `
     <div class="map-canvas" data-canvas></div>
-    <div class="map-panel map-filters">
+    <div class="map-panel map-filters" data-filters>
       <div class="map-search"><input type="search" placeholder="Search hosts, CVEs, services…" aria-label="Search the map" data-search autocomplete="off"><div class="map-results" data-results hidden></div></div>
       <div><h4>Show types</h4><div class="legend-list" data-legend></div></div>
       <div><h4>Minimum severity</h4><div class="legend-list" data-sev></div></div>
@@ -169,11 +242,14 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
       <p class="muted small" style="margin:0">Glow = a critical or high finding saved on that node. Click a node for details; Esc or empty space to reset.</p>
     </div>
     <div class="map-panel map-toolbar" role="toolbar" aria-label="Map controls">
+      <button class="btn is-on" data-act="panel" title="Show or hide the filter panel">☰ Filters</button>
+      ${data.typed ? `<button class="btn ${state.simple ? "" : "is-on"}" data-act="detail" title="Simple: hosts, software and weaknesses only. Detailed: also IP addresses, services and ports.">${state.simple ? "Simple view" : "Detailed view"}</button>` : ""}
       <button class="btn is-on" data-act="layered" title="Arrange by layer: internet → hosts → services → weaknesses">Layered</button>
       <button class="btn" data-act="dim" title="Switch between 3D and 2D">2D</button>
       <button class="btn" data-act="rotate" title="Slowly orbit the camera">Orbit</button>
       <button class="btn" data-act="fit" title="Fit everything in view">Fit</button>
       <button class="btn" data-act="shot" title="Download a PNG of the map">Snapshot</button>
+      <button class="btn" data-act="expand" title="Use the whole window for the map (hides the side bar and header)">⤢ Expand</button>
       <button class="btn" data-act="full" title="Full screen">⛶</button>
     </div>
     <div class="map-panel map-stats" data-stats></div>
@@ -198,7 +274,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   const linkVisible = (l) => {
     const s = nodeById.get(endpoint(l.source)), t = nodeById.get(endpoint(l.target));
     if (!s || !t || !nodeVisible(s) || !nodeVisible(t)) return false;
-    if (state.pathsOnly && l.type !== "PUBLIC_ENTRY" && !pathEdgeSet.has(l.id)) return false;
+    if (state.pathsOnly && l.type !== "PUBLIC_ENTRY" && !pathEdgeSet.has(l.id) && !(l.contracted && pathNodeSet.has(s.id) && pathNodeSet.has(t.id))) return false;
     return true;
   };
   const dimmed = (n) => state.highlightNodes.size > 0 && !state.highlightNodes.has(n.id);
@@ -218,7 +294,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
     icon.scale.set(size * 2, size * 2, 1);
     group.add(icon); n.__icon = icon; n.__size = size;
     if (!mini || n.type === "TARGET") {
-      const label = textSprite(THREE, n.name, labelled(n));
+      const label = textSprite(THREE, short(n.name), labelled(n));
       label.position.set(0, -size * 1.55, 0);
       label.visible = state.labels && labelled(n);
       group.add(label); n.__label = label;
@@ -273,9 +349,9 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
       .onBackgroundClick(() => { if (!mini) clearFocus(); else onOpen?.(); })
       .onNodeHover((n) => { canvasHost.style.cursor = n ? "pointer" : ""; })
       .cooldownTicks(mini ? 120 : 220).d3VelocityDecay(0.32)
-      .graphData({ nodes: data.nodes, links: data.links });
-    graph3d.d3Force("charge").strength(mini ? -45 : -70);
-    graph3d.d3Force("link").distance((l) => (l.type === "PUBLIC_ENTRY" ? 70 : l.structural ? 34 : 42));
+      .graphData(current());
+    graph3d.d3Force("charge").strength(mini ? -45 : state.simple ? -110 : -70);
+    graph3d.d3Force("link").distance((l) => (l.type === "PUBLIC_ENTRY" ? 70 : l.structural ? 34 : state.simple ? 55 : 42));
     graph3d.d3Force("tier", tierForce());
     const scene = graph3d.scene();
     scene.fog = new THREE.FogExp2(0x070a10, mini ? 0.0011 : 0.0007);
@@ -314,13 +390,13 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
         drawRoleIcon(ctx, ICON_FOR[n.type] || (NODE_ROLES[n.type] ? n.type : "server"), n.x, n.y, r * 1.15, "#f4f7fb");
         if ((state.labels && labelled(n) && scale > 0.8) || state.highlightNodes.has(n.id)) {
           ctx.font = `${10 / Math.max(scale, 0.8)}px Segoe UI, system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "#dfe6ef";
-          ctx.fillText(n.name.length > 30 ? n.name.slice(0, 28) + "…" : n.name, n.x, n.y + r + 9 / Math.max(scale, 0.8));
+          const t = short(n.name); ctx.fillText(t.length > 30 ? t.slice(0, 28) + "…" : t, n.x, n.y + r + 9 / Math.max(scale, 0.8));
         }
         ctx.globalAlpha = 1;
       })
       .nodePointerAreaPaint((n, color, ctx) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(n.x, n.y, style(n.type).size, 0, 2 * Math.PI); ctx.fill(); })
       .onNodeClick((n) => focusNode(n, true)).onBackgroundClick(clearFocus)
-      .cooldownTicks(200).graphData({ nodes: data.nodes, links: data.links });
+      .cooldownTicks(200).graphData(current());
     graph2d.d3Force("charge").strength(-70);
     graph2d.d3Force("tier", tierForce());
     graph2d.onEngineStop(() => graph2d.zoomToFit(500, 40, nodeVisible));
@@ -329,7 +405,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   /* ----- focus & highlight ----- */
   function neighbours(id) {
     const nodes = new Set([id]), links = new Set();
-    for (const l of data.links) {
+    for (const l of current().links) {
       const s = endpoint(l.source), t = endpoint(l.target);
       if (s === id || t === id) { nodes.add(s); nodes.add(t); links.add(l.id); }
     }
@@ -367,19 +443,21 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
     const order = [];
     for (const s of p.steps) { for (const id of [s.from || s.source, s.to || s.target]) if (id && !order.includes(id)) order.push(id); }
     if (!order.length) order.push(...p.nodes);
-    if (nodeById.has("__internet__") && order.length) order.unshift("__internet__");
+    if (state.simple) { const keep = order.filter((id) => simpleIds.has(id)); order.length = 0; order.push(...keep); }
+    if (nodeById.has("__internet__") && order.length && order[0] !== "__internet__") order.unshift("__internet__");
     const last = step == null ? order.length - 1 : Math.max(0, Math.min(step, order.length - 1));
     state.step = last;
     state.highlightNodes = new Set(order.slice(0, last + 1));
-    state.highlightLinks = new Set(p.edges.filter((e, i) => i < last));
-    if (order[0] === "__internet__" && last >= 1) state.highlightLinks.add(`I-${order[1]}`);
+    const pairs = pairLink();
+    state.highlightLinks = new Set(state.simple ? [] : p.edges.filter((e, i) => i < last));
+    for (let i = 0; i < last; i++) { const id = pairs.get(`${order[i]}|${order[i + 1]}`); if (id) state.highlightLinks.add(id); }
     state.focus = order[last];
     refreshStyles();
     const n = nodeById.get(order[last]);
     if (n) flyTo(n, 150);
-    const stepInfo = p.steps[Math.max(0, last - (order[0] === "__internet__" ? 1 : 0) - 1)];
+    const stepInfo = p.steps.find((s) => (s.to || s.target) === order[last]) || p.steps[Math.max(0, last - (order[0] === "__internet__" ? 1 : 0) - 1)];
     $("[data-step]").textContent = `Step ${last + 1} / ${order.length}`;
-    $("[data-caption]").innerHTML = last === 0 ? `<b>Start:</b> ${esc(nodeById.get(order[0])?.name || "")}` : `<b>${esc(n?.name || "")}</b> — ${esc(stepInfo?.reason || stepInfo?.type || "")}` + (last === order.length - 1 ? `<br><span class="muted">Objective: ${esc(p.objective)} · modelled, not verified exploitation</span>` : "");
+    $("[data-caption]").innerHTML = last === 0 ? `<b>Start:</b> ${esc(nodeById.get(order[0])?.name || "")}` : `<b>${esc(n?.name || "")}</b> — ${esc(stepInfo?.reason || stepInfo?.type || style(n?.type).label)}` + (last === order.length - 1 ? `<br><span class="muted">Objective: ${esc(p.objective)} · modelled, not verified exploitation</span>` : "");
     return order.length;
   }
   function stopPlay() { if (state.playing) { clearInterval(state.playing); state.playing = null; const b = $('[data-act="play"]'); if (b) b.textContent = "▶ Play"; } }
@@ -396,7 +474,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   /* ----- panels ----- */
   function renderLegend() {
     const counts = {};
-    for (const n of data.nodes) counts[n.type] = (counts[n.type] || 0) + 1;
+    for (const n of current().nodes) counts[n.type] = (counts[n.type] || 0) + 1;
     $("[data-legend]").innerHTML = Object.keys(TYPE_STYLE).filter((t) => counts[t]).map((t) =>
       `<button class="legend-item" data-type="${t}" aria-pressed="${!state.hidden.has(t)}"><span class="sw" style="background:${TYPE_STYLE[t].color}"></span><span class="ic">${iconSvg(ICON_FOR[t] || (NODE_ROLES[t] ? t : "server"))}</span>${esc(TYPE_STYLE[t].label)}<span class="n">${counts[t]}</span></button>`).join("");
     const sevCounts = {};
@@ -407,8 +485,8 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   function renderStats() {
     const el = $("[data-stats]");
     if (!el) return;
-    const vn = data.nodes.filter(nodeVisible).length, vl = data.links.filter(linkVisible).length;
-    el.innerHTML = `<span><b>${vn}</b> nodes</span><span><b>${vl}</b> links</span><span><b>${data.paths.length}</b> attack paths</span>${!state.showUnanswered && data.nodes.some((n) => n.unanswered) ? `<span title="Ports that never answered; switch them on in the panel">${data.nodes.filter((n) => n.unanswered).length} unanswered hidden</span>` : ""}${data.typed ? "" : '<span title="Saved before the typed graph existed">host-level graph</span>'}`;
+    const vn = current().nodes.filter(nodeVisible).length, vl = current().links.filter(linkVisible).length;
+    el.innerHTML = `<span><b>${vn}</b> nodes</span><span><b>${vl}</b> links</span><span><b>${data.paths.length}</b> attack paths</span>${!state.showUnanswered && data.nodes.some((n) => n.unanswered) ? `<span title="Ports that never answered; switch them on in the panel">${data.nodes.filter((n) => n.unanswered).length} unanswered hidden</span>` : ""}${data.typed ? "" : '<span title="Saved before the typed graph existed">host-level graph</span>'}${state.simple ? '<span title="IP addresses, services and ports are hidden; switch to Detailed view to see them">simple view</span>' : ""}`;
   }
   function applyFilters() {
     const g = state.mode3d ? graph3d : graph2d;
@@ -444,9 +522,27 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
     $("[data-labels]").addEventListener("change", (e) => { state.labels = e.target.checked; refreshStyles(); });
     $("[data-path]")?.addEventListener("change", (e) => { stopPlay(); const i = Number(e.target.value); i < 0 ? clearFocus() : showPath(i); });
   }
+  function setSimple(on) {
+    if (on === state.simple) return;
+    clearFocus();
+    state.simple = on;
+    for (const g of [graph3d, graph2d]) if (g) { g.graphData(current()); g.d3Force("charge").strength(on ? -110 : -70); g.d3ReheatSimulation(); }
+    const b = $('[data-act="detail"]');
+    if (b) { b.textContent = on ? "Simple view" : "Detailed view"; b.classList.toggle("is-on", !on); }
+    applyFilters();
+    setTimeout(() => (state.mode3d ? graph3d : graph2d)?.zoomToFit(700, 40, nodeVisible), 1500);
+  }
   function action(name, button) {
     const g = state.mode3d ? graph3d : graph2d;
     if (name === "fit") g.zoomToFit(700, 50, nodeVisible);
+    if (name === "panel") { const p = $("[data-filters]"); p.hidden = !p.hidden; button.classList.toggle("is-on", !p.hidden); }
+    if (name === "detail") setSimple(!state.simple);
+    if (name === "expand") {
+      const on = !document.body.classList.contains("map-focus");
+      document.body.classList.toggle("map-focus", on);
+      localStorage.setItem("reconai.mapFocus", on ? "1" : "0");
+      button.classList.toggle("is-on", on);
+    }
     if (name === "rotate") { state.rotate = !state.rotate; if (graph3d) graph3d.controls().autoRotate = state.rotate; button.classList.toggle("is-on", state.rotate); }
     if (name === "layered") { state.layered = !state.layered; button.classList.toggle("is-on", state.layered); g.d3ReheatSimulation(); }
     if (name === "dim") {
@@ -476,7 +572,12 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   }
 
   init3d();
-  if (!mini) { renderLegend(); renderStats(); wire(); }
+  if (!mini) {
+    renderLegend(); renderStats(); wire();
+    // Small windows: start with the filter panel folded away so the map gets the space.
+    if (container.clientWidth < 1200) { $("[data-filters]").hidden = true; $('[data-act="panel"]').classList.remove("is-on"); }
+    $('[data-act="expand"]').classList.toggle("is-on", document.body.classList.contains("map-focus"));
+  }
   const resize = new ResizeObserver(() => {
     const w = canvasHost.clientWidth || container.clientWidth, h = canvasHost.clientHeight || container.clientHeight;
     if (!w || !h) return;
@@ -488,7 +589,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   resize.observe(container);
 
   return {
-    focusId(id, notify = false) { const n = nodeById.get(id); if (n) { if (state.hidden.has(n.type)) { state.hidden.delete(n.type); applyFilters(); } setTimeout(() => focusNode(n, notify), state.mode3d && n.x === undefined ? 900 : 0); } },
+    focusId(id, notify = false) { const n = nodeById.get(id); if (n) { if (state.simple && SIMPLE_HIDDEN.has(n.type)) setSimple(false); if (state.hidden.has(n.type)) { state.hidden.delete(n.type); applyFilters(); } setTimeout(() => focusNode(n, notify), state.mode3d && n.x === undefined ? 900 : 0); } },
     showPath(index) {
       if (!data.paths[index]) return;
       const select = $("[data-path]"); if (select) select.value = String(index);

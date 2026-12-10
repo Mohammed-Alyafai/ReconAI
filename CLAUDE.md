@@ -7,8 +7,16 @@ Windows laptop. Supervisor: Dr. Yusuf Husain.
 ## Deadlines
 - Thesis: 19 December 2026. New code stops about 16 December so results are final.
 - Demo, demo PPT and poster: 27-31 December 2026.
-- The thesis must be written by Mohammed himself (the cover sheet prohibits
-  generative AI for the thesis). Help with code, tests and results only.
+- Thesis and AI (updated 10 Dec 2026): Dr. Yusuf confirmed by email, after checking
+  with the Academic Integrity Office, that Claude may be used for the thesis.
+  Condition: Mohammed must understand and be able to explain every detail, Claude is
+  a tool to refine writing and structure ideas, NOT a replacement for his own
+  technical analysis, and every reference must be verified. So: Mohammed supplies
+  the analysis, judgements and design reasons; Claude drafts and refines; every
+  page is reviewed together; never invent references or results.
+- Results in the thesis come only from real scans of approved targets. The
+  mtt-demo.gov.example scans (#17/#18, scripts/make_ministry_demo.py) are
+  SYNTHETIC: demo and labelled illustration only.
 
 ## How Mohammed wants to work
 - Simple, clear English. Explain what each change does and why.

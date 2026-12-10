@@ -312,3 +312,26 @@ pre.evidence { margin: 0; padding: 12px; border-radius: 8px; background: var(--s
   .map-filters { display: none; }
   .path-player { min-width: 0; width: calc(100% - 28px); }
 }
+
+/* ---------- map: folding panel and whole-window mode ---------- */
+.map-filters[hidden] { display: none; }
+body.map-focus .app { grid-template-columns: 1fr; }
+body.map-focus .sidebar, body.map-focus .scan-header { display: none; }
+
+/* ---------- findings grouped by issue ---------- */
+.section-title .seg { margin-left: auto; display: flex; gap: 4px; }
+.issues { display: flex; flex-direction: column; gap: 10px; }
+.issues[hidden], .table-wrap[hidden] { display: none; }
+.issue { border: 1px solid var(--border); border-left: 4px solid var(--sev); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.issue-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; background: none; color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+.issue-head:hover { background: var(--surface-2, rgba(127,127,127,.06)); }
+.issue-title { font-weight: 600; font-size: 14.5px; flex: 1; min-width: 0; }
+.issue-meta { display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.issue-body { padding: 0 14px 12px 14px; }
+.issue-why { margin: 0 0 6px; font-size: 13px; }
+.issue-fix { margin: 0 0 6px; font-size: 13px; }
+.issue-hosts { margin: 0 0 8px; }
+.issue-items { width: 100%; border-collapse: collapse; font-size: 13px; }
+.issue-items td { padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: middle; }
+.issue-items tr { cursor: pointer; }
+.issue-items tr:hover { background: var(--surface-2, rgba(127,127,127,.06)); }

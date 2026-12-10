@@ -47,6 +47,51 @@ LIMITS = {
 }
 
 
+SEV_ORDER = ["critical", "high", "medium", "low", "info"]
+SEV_FILL = {"critical": "#c62845", "high": "#e0662a", "medium": "#c99a12", "low": "#3f7fd0", "info": "#6b7b86"}
+PLAIN_WHY = {
+    "cve": "This software version has publicly known security flaws. Attackers search for these versions.",
+    "port": "This service can be reached by anyone on the internet.",
+    "tls": "The website certificate has a problem, so browsers may warn visitors.",
+    "email": "Weak email protection makes it easier to send fake mail in this domain's name.",
+    "technology": "The site reveals its software, which helps attackers plan.",
+}
+
+
+def sev_of(finding):
+    value = str(finding.get("severity") or "info").lower().split(".")[-1]
+    return value if value in SEV_ORDER else "info"
+
+
+def group_findings(assessment):
+    """One issue per outdated product version, or per repeated problem (same rule as the dashboard)."""
+    cves = assessment.get("cves") or []
+    groups = {}
+    for f in assessment.get("findings") or []:
+        host = f.get("hostname") or ""
+        if f.get("category") == "cve" and f.get("cve_id"):
+            record = next((c for c in cves if c.get("cve_id") == f.get("cve_id") and (not host or c.get("hostname") == host)), {})
+            product = " ".join(str(x) for x in (record.get("technology"), record.get("observed_version")) if x) or "detected software"
+            key, title = f"cve|{product}", f"Outdated {product}"
+            action = f"Upgrade {product} to a supported version that includes the supplier's fixes."
+        else:
+            title = str(f.get("title") or "Finding")
+            if host:
+                title = title.replace(f" on {host}", "").replace(host, "").rstrip(": ").strip() or str(f.get("title"))
+            key, action = f"{f.get('category')}|{title}", f.get("remediation") or "Review this finding with the system owner."
+        g = groups.setdefault(key, {"title": title, "action": action, "category": f.get("category"),
+                                    "items": [], "hosts": [], "kev": 0, "cvss": None, "worst": "info"})
+        g["items"].append(f)
+        if host and host not in g["hosts"]:
+            g["hosts"].append(host)
+        g["kev"] += 1 if f.get("is_kev") else 0
+        if isinstance(f.get("cvss_score"), (int, float)):
+            g["cvss"] = max(g["cvss"] or 0, f["cvss_score"])
+        if SEV_ORDER.index(sev_of(f)) < SEV_ORDER.index(g["worst"]):
+            g["worst"] = sev_of(f)
+    return sorted(groups.values(), key=lambda g: (SEV_ORDER.index(g["worst"]), -g["kev"], -(g["cvss"] or 0), -len(g["items"])))
+
+
 def coverage_label(saved):
     """Summarize recorded limits for the brief while retaining raw technical evidence."""
     if not isinstance(saved, dict):
@@ -349,6 +394,124 @@ class Report:
             f"Generated {self.b['generated_at']} | {self.b['options']['classification']}",
             "small",
         )
+
+    def short_host(self, host):
+        domain = self.s["domain"]
+        return host[: -len(domain) - 1] if host and host != domain and host.endswith("." + domain) else (host or domain)
+
+    def kpis(self, cells):
+        """A row of big-number boxes: (value, label, colour)."""
+        big = ParagraphStyle("Kpi", parent=self.style["h1"], fontSize=20, leading=24, spaceBefore=0, spaceAfter=2, alignment=1)
+        lab = ParagraphStyle("KpiLabel", parent=self.style["small"], alignment=1, spaceAfter=0)
+        row = [[Paragraph(f'<font color="{colour}">{escape(str(value))}</font>', big), Paragraph(escape(label), lab)] for value, label, colour in cells]
+        table = Table([row], colWidths=[self.width / len(cells)] * len(cells), hAlign="LEFT")
+        table.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, RULE), ("INNERGRID", (0, 0), (-1, -1), 0.6, RULE),
+                                   ("BACKGROUND", (0, 0), (-1, -1), PAPER), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                   ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
+        self.story.extend([table, Spacer(1, 12)])
+
+    def executive_summary(self):
+        """Plain-language first pages: the numbers, what to fix first, progress and how to read it."""
+        s, domain = self.s, self.s["domain"]
+        findings = s.get("findings") or []
+        counts = Counter(sev_of(f) for f in findings)
+        groups = group_findings(s)
+        hosts = len(s.get("assets") or [])
+        open_services = sum(1 for x in (s.get("services") or []) if str(x.get("state") or "").lower() == "open")
+        graph, _ = self.snapshots()
+        paths = len(graph.get("paths") or []) if graph else 0
+        kev = sum(1 for f in findings if f.get("is_kev"))
+        score = self.b["score"]
+        security = score.get("security_score")
+        if str(s.get("notes") or s.get("authorization") or "").startswith("SYNTHETIC DEMO DATA") or any("SYNTHETIC DEMO DATA" in str(e) for e in (s.get("errors") or [])[:2]):
+            self.p("Classroom example. The observations below are simulated: this is a fictional organisation and no real system was scanned.", "h2")
+        self.p("At a glance", "h2")
+        tone = "#1f8a5b" if isinstance(security, (int, float)) and security >= 70 else "#c99a12" if isinstance(security, (int, float)) and security >= 40 else "#c62845"
+        self.kpis([
+            (f"{round(security)}/100" if isinstance(security, (int, float)) else "n/a", "Security score (higher is better)", tone),
+            (len(findings), f"Findings: {counts['critical']} critical, {counts['high']} high", SEV_FILL["critical"] if counts["critical"] else "#142a32"),
+            (hosts, f"Public hosts, {open_services} open services", "#142a32"),
+            (paths, "Possible attack routes", "#142a32"),
+            (kev, "Known-exploited flaws (CISA KEV)", SEV_FILL["critical"] if kev else "#1f8a5b"),
+        ])
+        started = str(s.get("started_at") or "")[:10]
+        top = groups[0] if groups else None
+        summary = (f"ReconAI checked {domain} from the internet on {started}. It found {hosts} public "
+                   f"{'host' if hosts == 1 else 'hosts'} with {open_services} open {'service' if open_services == 1 else 'services'} "
+                   f"and recorded {len(findings)} {'finding' if len(findings) == 1 else 'findings'}, which come down to {len(groups)} separate "
+                   f"{'issue' if len(groups) == 1 else 'issues'}. ")
+        if counts["critical"] or counts["high"]:
+            summary += f"{counts['critical']} findings are critical and {counts['high']} are high. "
+        if kev:
+            summary += f"{kev} involve software flaws that attackers are already known to exploit. "
+        if top:
+            where = ", ".join(self.short_host(h) for h in top["hosts"][:3]) or domain
+            summary += f"The most urgent issue is: {top['title']} ({where})."
+        self.p(summary)
+        if score.get("rating"):
+            note = (" Some checks could not be completed or did not apply (for example, DKIM needs a known selector), so no rating is given. The findings below are still valid."
+                    if "incomplete" in str(score.get("rating")).lower() else "")
+            self.p(f"Saved rating: {score['rating']}.{note}", "small")
+
+        self.p("What to fix first", "h2")
+        rows = []
+        for i, g in enumerate(groups[:6], 1):
+            where = ", ".join(self.short_host(h) for h in g["hosts"][:3]) + (f" +{len(g['hosts']) - 3} more" if len(g["hosts"]) > 3 else "")
+            label = g["worst"].upper() + (" | KEV" if g["kev"] else "")
+            count = f" ({len(g['items'])} CVEs)" if g["category"] == "cve" and len(g["items"]) > 1 else ""
+            if g["category"] == "cve":
+                ids = [str(f.get("cve_id")) for f in sorted(g["items"], key=lambda f: -(f.get("cvss_score") or 0))]
+                why = f"Known flaw{'s' if len(ids) > 1 else ''}: {', '.join(ids[:2])}{f' and {len(ids) - 2} more' if len(ids) > 2 else ''}."
+                if g["kev"]:
+                    why += " Attackers already exploit at least one of them."
+            else:
+                why = PLAIN_WHY.get(g["category"], "")
+            rows.append([str(i), f"<b>{escape(g['title'])}</b>{count}<br/>{escape(why)}",
+                         where or domain, escape(str(g["action"] or "")), f'<font color="{SEV_FILL[g["worst"]]}"><b>{label}</b></font>'])
+        if rows:
+            cells = [[Paragraph(v, self.style["cell"]) for v in r] for r in [["#", "Issue and why it matters", "Where", "What to do", "Priority"], *rows]]
+            table = Table(cells, colWidths=[self.width * w for w in (0.05, 0.37, 0.16, 0.30, 0.12)], repeatRows=1, hAlign="LEFT")
+            table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), SAGE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                       ("LINEBELOW", (0, 0), (-1, 0), 1, INK), ("LINEBELOW", (0, 1), (-1, -1), 0.3, RULE),
+                                       ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+            self.story.extend([table, Spacer(1, 6)])
+            if len(groups) > 6:
+                self.p(f"{len(groups) - 6} smaller issues are listed in the technical report.", "small")
+        else:
+            self.p("No findings were recorded. That only covers the checks ReconAI ran; it is not proof that nothing is wrong.")
+
+        h = self.b.get("history")
+        if h:
+            f = (h.get("summary") or {}).get("findings") or {}
+            before, now = h["scores"]["baseline"].get("security_score"), h["scores"]["current"].get("security_score")
+            self.p("Progress since the last scan", "h2")
+            line = f"Compared with the scan of {str(h['baseline'].get('started_at') or '')[:10]}: "
+            if isinstance(before, (int, float)) and isinstance(now, (int, float)):
+                line += f"security score went from {round(before)} to {round(now)}. "
+            line += f"{f.get('RESOLVED', 0)} findings resolved, {f.get('NEW', 0)} new, {f.get('PERSISTENT', 0)} still open"
+            line += f", {f['NOT_REASSESSED']} could not be re-checked." if f.get("NOT_REASSESSED") else "."
+            self.p(line)
+
+        self.p("How to read this report", "h2")
+        for line in (
+            "ReconAI only sees what anyone on the internet can see. It does not log in or attack anything.",
+            "A software version that matches a known flaw (CVE) is a strong clue, not proof. The owner should confirm the installed version and whether the supplier's notice applies.",
+            "An attack route is a possible chain of steps an attacker could try. It shows where to look first; it does not mean anyone broke in.",
+            "Glossary: CVE = public ID of a software flaw. CVSS = its severity score from 0 to 10. KEV = CISA's list of flaws that are actively exploited. "
+            "TLS certificate = what lets a browser trust a website. DMARC/SPF = records that stop others sending mail as this domain.",
+        ):
+            self.p("- " + line)
+
+    def issues_table(self):
+        self.h("All issues")
+        self.p("Every finding, grouped into issues. Each issue lists the affected hosts and the findings behind it.", "small")
+        rows = []
+        for g in group_findings(self.s):
+            ids = [str(f.get("cve_id") or f.get("finding_id")) for f in g["items"]]
+            shown = ", ".join(ids[:12]) + (f" and {len(ids) - 12} more" if len(ids) > 12 else "")
+            rows.append([g["worst"].upper() + (" / KEV" if g["kev"] else ""), g["title"], ", ".join(g["hosts"]) or self.s["domain"],
+                         f"{len(g['items'])}: {shown}", g["action"]])
+        self.table(["Priority", "Issue", "Hosts", "Findings", "What to do"], rows, [0.11, 0.2, 0.22, 0.24, 0.23])
 
     def reader_summary(self):
         """Explain one defensible decision before presenting the underlying records."""
@@ -914,7 +1077,8 @@ class Report:
         entries = [n["node_id"] for n in g.get("graph", {}).get("nodes", []) if n.get("is_entry_point")]
         if entries:
             self.p("Entry-point references: " + ", ".join(entries), "small")
-        for p in self.selected("paths", g.get("paths", []), 15 if technical else 3):
+        ranked = sorted(g.get("paths", []), key=lambda x: -(x.get("risk") or 0))
+        for p in self.selected("paths", ranked, 8 if technical else 3):
             last_node = next(
                 (
                     n
@@ -957,6 +1121,12 @@ class Report:
                     },
                 )
 
+        if technical and len(ranked) > 8:
+            self.p("Other modeled routes", "h2")
+            self.table(["Route", "Risk", "Objective"],
+                       [[p.get("path_id"), p.get("risk"), readable(p.get("objectives") or p.get("objective"))] for p in ranked[8:40]],
+                       [0.3, 0.1, 0.6])
+
     def fixes(self, technical):
         _, rm = self.snapshots()
         self.h("Remediation priorities and modeled improvement")
@@ -969,8 +1139,14 @@ class Report:
                 "NOT_AVAILABLE - no saved Phase 8 remediation snapshot. No ranking or Path Impact was regenerated."
             )
             return
+        items = rm.get("remediations", [])
+        if technical and len(items) > 10:
+            rest = items[10:40]
+            items = items[:10]
+        else:
+            rest = []
         for r in self.selected(
-            "fixes", rm.get("remediations", []), 40 if technical else 3
+            "fixes", items, 40 if technical else 3
         ):
             if not technical:
                 self.p(f"#{r.get('priority_rank')} {r.get('title')} ({r.get('remediation_id')})", "h2")
@@ -1011,10 +1187,16 @@ class Report:
                             r.get("broken_paths", r.get("broken_path_ids")),
                             r.get("weakened_paths", r.get("weakened_path_ids")),
                         ],
-                        "Saved path effects": r.get("path_effects"),
+                        "Saved path effects": [e for e in (r.get("path_effects") or []) if not isinstance(e, dict) or e.get("status") != "UNAFFECTED"] or "No modeled route changes",
                         "Supporting findings": r.get("finding_ids"),
                     },
                 )
+
+        if rest:
+            self.p("Further remediation items", "h2")
+            self.table(["#", "Item", "Action", "Priority Score"],
+                       [[r.get("priority_rank"), r.get("title"), r.get("action"), r.get("priority_score")] for r in rest],
+                       [0.07, 0.38, 0.4, 0.15])
 
     def historical(self, technical):
         h = self.b["history"]
@@ -1178,23 +1360,27 @@ class Report:
     def build(self):
         technical = self.b["options"]["report_type"] == "technical"
         self.cover()
-        self.reader_summary()
+        self.executive_summary()
         if technical:
             self.story.append(PageBreak())
-            self.h("Evidence behind the assessment")
-            self.posture()
-            self.factors(True)
+            self.issues_table()
+            self.fixes(True)
+            self.paths(True)
+            self.findings(True)
             services = self.surface(True)
             self.exposures(services)
             self.vulnerabilities()
-            self.findings(True)
-            self.paths(True)
-            self.fixes(True)
         if technical or self.b.get("history") or self.b["options"].get("include_history"):
             self.historical(technical)
         if technical or self.b.get("ai") or self.b["options"].get("include_ai"):
             self.ai(technical)
         if technical:
+            self.story.append(PageBreak())
+            self.h("Scoring details (for reviewers)")
+            self.p("How the saved scores were calculated. Most readers can skip this section.", "small")
+            self.posture()
+            self.factors(True)
+            self.reader_summary()
             self.appendix()
             self.metadata()
         buffer = BytesIO()
