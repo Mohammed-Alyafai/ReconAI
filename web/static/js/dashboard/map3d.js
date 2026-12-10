@@ -75,6 +75,15 @@ export function buildMapData(payload, scan) {
     steps: p.ordered_steps || [], objective: (p.objectives || [])[0] || p.hostname || "", techniques: p.mitre_techniques || [], kev: p.kev,
     hostname: p.hostname || p.entry?.hostname,
   }));
+  // Port checks that never got an answer are not findings; hide them unless asked.
+  const UNANSWERED = new Set(["unknown", "error"]);
+  for (const n of nodes) if (n.type === "PORT" && UNANSWERED.has(String(n.raw?.state || "").toLowerCase())) n.unanswered = true;
+  const portLinks = new Map();
+  for (const l of links) for (const [a, b] of [[l.source, l.target], [l.target, l.source]]) {
+    const other = index.get(b);
+    if (index.get(a)?.type === "SERVICE" && other?.type === "PORT") (portLinks.get(a) || portLinks.set(a, []).get(a)).push(other);
+  }
+  for (const [id, ports] of portLinks) if (ports.length && ports.every((p) => p.unanswered)) { const n = index.get(id); if (!n.sev) n.unanswered = true; }
   for (const n of nodes) { n.degree = 0; n.paths = 0; }
   for (const l of links) { const s = index.get(l.source), t = index.get(l.target); if (s) s.degree++; if (t) t.degree++; }
   for (const p of paths) for (const id of p.nodes) { const n = index.get(id); if (n) n.paths++; }
@@ -138,7 +147,7 @@ const labelled = (n) => ["internet", "TARGET", "DOMAIN", "SUBDOMAIN", "host"].in
 export async function createAttackMap(container, data, { mini = false, onSelect = () => {}, onOpen } = {}) {
   const { THREE, ForceGraph3D, ForceGraph2D } = await loadLib();
   const state = {
-    mode3d: true, layered: !mini, labels: true, rotate: mini, minSev: 5, pathsOnly: false, hidden: new Set(),
+    mode3d: true, layered: !mini, labels: true, rotate: mini, minSev: 5, pathsOnly: false, showUnanswered: false, hidden: new Set(),
     focus: null, highlightNodes: new Set(), highlightLinks: new Set(), pathIndex: -1, step: -1, playing: null,
   };
   const nodeById = new Map(data.nodes.map((n) => [n.id, n]));
@@ -155,6 +164,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
       <div class="stack" style="gap:8px">
         <label class="map-toggle">Attack paths only <input type="checkbox" data-paths-only></label>
         <label class="map-toggle">Labels <input type="checkbox" data-labels checked></label>
+        ${data.nodes.some((n) => n.unanswered) ? `<label class="map-toggle" title="Ports that timed out or could not be reached. They are not findings.">Unanswered port checks (${data.nodes.filter((n) => n.unanswered && n.type === "PORT").length}) <input type="checkbox" data-unanswered></label>` : ""}
       </div>
       <p class="muted small" style="margin:0">Glow = a critical or high finding saved on that node. Click a node for details; Esc or empty space to reset.</p>
     </div>
@@ -180,6 +190,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   /* ----- visibility ----- */
   const nodeVisible = (n) => {
     if (state.hidden.has(n.type)) return false;
+    if (n.unanswered && !state.showUnanswered) return false;
     if (state.minSev < 5 && n.type !== "internet" && !(n.sev && sevRank(n.sev) <= state.minSev) && !["TARGET", "DOMAIN"].includes(n.type)) return false;
     if (state.pathsOnly && !pathNodeSet.has(n.id) && n.type !== "internet") return false;
     return true;
@@ -273,8 +284,8 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
     controls.autoRotate = state.rotate; controls.autoRotateSpeed = mini ? 0.9 : 0.5;
     controls.enableDamping = true;
     let fitted = false;
-    graph3d.onEngineStop(() => { if (!fitted) { fitted = true; graph3d.zoomToFit(700, mini ? 10 : 40); } });
-    setTimeout(() => { if (graph3d && !fitted) graph3d.zoomToFit(600, mini ? 10 : 40); }, 1600);
+    graph3d.onEngineStop(() => { if (!fitted) { fitted = true; graph3d.zoomToFit(700, mini ? 10 : 40, nodeVisible); } });
+    setTimeout(() => { if (graph3d && !fitted) graph3d.zoomToFit(600, mini ? 10 : 40, nodeVisible); }, 1600);
     // Pulse critical halos.
     const tick = () => {
       if (!graph3d) return;
@@ -312,7 +323,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
       .cooldownTicks(200).graphData({ nodes: data.nodes, links: data.links });
     graph2d.d3Force("charge").strength(-70);
     graph2d.d3Force("tier", tierForce());
-    graph2d.onEngineStop(() => graph2d.zoomToFit(500, 40));
+    graph2d.onEngineStop(() => graph2d.zoomToFit(500, 40, nodeVisible));
   }
 
   /* ----- focus & highlight ----- */
@@ -336,7 +347,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   }
   function clearFocus() {
     stopPlay();
-    state.focus = null; state.highlightNodes = new Set(); state.highlightLinks = new Set();
+    state.focus = null; state.pathIndex = -1; state.highlightNodes = new Set(); state.highlightLinks = new Set();
     if ($("[data-caption]")) $("[data-caption]").textContent = "";
     if ($("[data-step]")) $("[data-step]").textContent = "";
     refreshStyles();
@@ -397,7 +408,7 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
     const el = $("[data-stats]");
     if (!el) return;
     const vn = data.nodes.filter(nodeVisible).length, vl = data.links.filter(linkVisible).length;
-    el.innerHTML = `<span><b>${vn}</b> nodes</span><span><b>${vl}</b> links</span><span><b>${data.paths.length}</b> attack paths</span>${data.typed ? "" : '<span title="Saved before the typed graph existed">host-level graph</span>'}`;
+    el.innerHTML = `<span><b>${vn}</b> nodes</span><span><b>${vl}</b> links</span><span><b>${data.paths.length}</b> attack paths</span>${!state.showUnanswered && data.nodes.some((n) => n.unanswered) ? `<span title="Ports that never answered; switch them on in the panel">${data.nodes.filter((n) => n.unanswered).length} unanswered hidden</span>` : ""}${data.typed ? "" : '<span title="Saved before the typed graph existed">host-level graph</span>'}`;
   }
   function applyFilters() {
     const g = state.mode3d ? graph3d : graph2d;
@@ -429,12 +440,13 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
       if (e.key === "Escape") { e.target.value = ""; search(""); }
     });
     $("[data-paths-only]").addEventListener("change", (e) => { state.pathsOnly = e.target.checked; applyFilters(); });
+    $("[data-unanswered]")?.addEventListener("change", (e) => { state.showUnanswered = e.target.checked; applyFilters(); (state.mode3d ? graph3d : graph2d)?.d3ReheatSimulation(); });
     $("[data-labels]").addEventListener("change", (e) => { state.labels = e.target.checked; refreshStyles(); });
     $("[data-path]")?.addEventListener("change", (e) => { stopPlay(); const i = Number(e.target.value); i < 0 ? clearFocus() : showPath(i); });
   }
   function action(name, button) {
     const g = state.mode3d ? graph3d : graph2d;
-    if (name === "fit") g.zoomToFit(700, 50);
+    if (name === "fit") g.zoomToFit(700, 50, nodeVisible);
     if (name === "rotate") { state.rotate = !state.rotate; if (graph3d) graph3d.controls().autoRotate = state.rotate; button.classList.toggle("is-on", state.rotate); }
     if (name === "layered") { state.layered = !state.layered; button.classList.toggle("is-on", state.layered); g.d3ReheatSimulation(); }
     if (name === "dim") {
@@ -467,8 +479,12 @@ export async function createAttackMap(container, data, { mini = false, onSelect 
   if (!mini) { renderLegend(); renderStats(); wire(); }
   const resize = new ResizeObserver(() => {
     const w = canvasHost.clientWidth || container.clientWidth, h = canvasHost.clientHeight || container.clientHeight;
+    if (!w || !h) return;
     graph3d?.width(w).height(h); graph2d?.width(w).height(h);
+    clearTimeout(refit);
+    refit = setTimeout(() => { if (!state.focus && state.pathIndex < 0) (state.mode3d ? graph3d : graph2d)?.zoomToFit(500, mini ? 10 : 40, nodeVisible); }, 350);
   });
+  let refit;
   resize.observe(container);
 
   return {
