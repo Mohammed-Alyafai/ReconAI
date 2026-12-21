@@ -6,7 +6,7 @@
     "check": "node --check web/static/js/main.js && node --check web/static/js/preferences.js && node --check web/static/js/analyst-report.js && node --check web/static/js/investigation.js && node --check web/static/js/history.js && node --check web/static/js/reports.js && node --check web/static/js/node-icons.js && node --check web/static/js/session.js && node --check web/static/js/governance.js && node --check web/static/js/footprint.js && node --check web/static/js/shell.js && node --check web/static/js/finding-filters.js"
   },
   "dependencies": {
-    "3d-force-graph": "1.80.1",
+    "3d-force-graph": "1.81.0",
     "force-graph": "1.52.0",
     "three": "0.180.0"
   },
